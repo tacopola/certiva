@@ -1,5 +1,7 @@
 import { pgEnum } from "drizzle-orm/pg-core";
 
+export const tenantStatusEnum = pgEnum("tenant_status", ["active", "suspended"]);
+
 // admin and hr use the main app, it uses the IT portal
 export const roleEnum = pgEnum("role", ["admin", "hr", "it"]);
 

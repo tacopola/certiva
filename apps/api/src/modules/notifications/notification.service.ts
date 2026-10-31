@@ -1,6 +1,7 @@
 import { env } from "../../config/env";
 import { daysUntil } from "../../lib/cert-expiry";
 import { canAccess, KIND_DEPARTMENT } from "../../lib/departments";
+import { tenantUrl } from "../../lib/tenant-host";
 import type { Role } from "../../lib/session";
 import * as userRepository from "../users/user.repository";
 import { sendEmail } from "./email.client";
@@ -103,10 +104,15 @@ async function loadSources(): Promise<ReminderSource[]> {
 }
 
 // Reminders only go to active admin and HR users
-async function sendToAll(recipients: string[], tier: NotificationTier, item: ReminderItem) {
+async function sendToAll(
+  recipients: string[],
+  tier: NotificationTier,
+  item: ReminderItem,
+  appUrl: string
+) {
   const subject = subjectFor(tier, item);
-  const text = textFor(tier, item);
-  const html = htmlFor(tier, item);
+  const text = textFor(tier, item, appUrl);
+  const html = htmlFor(tier, item, appUrl);
 
   let delivered = 0;
   for (const to of recipients) {
@@ -123,7 +129,9 @@ async function sendToAll(recipients: string[], tier: NotificationTier, item: Rem
 
 // Finds items at 30/14/7 days or expired and emails admin/HR,
 // skipping ones already sent
-export async function runExpiryNotificationScan() {
+// Run inside withTenant: every query and recipient is that tenant's
+export async function runExpiryNotificationScan(tenant: { subdomain: string }) {
+  const appUrl = tenantUrl(tenant.subdomain);
   const [sources, recipientRows] = await Promise.all([
     loadSources(),
     userRepository.listReminderRecipients(),
@@ -150,7 +158,7 @@ export async function runExpiryNotificationScan() {
       const key = sentKey(row.id, tier, source.keyedByExpiry ? row.expiryDate : undefined);
       if (sentKeys.has(key)) continue;
       // Only log it if an email went out, so it retries next time
-      if ((await sendToAll(recipients, tier, row)) === 0) continue;
+      if ((await sendToAll(recipients, tier, row, appUrl)) === 0) continue;
       await source.log(row.id, row.expiryDate, tier);
       sentKeys.add(key);
       sent++;
@@ -161,9 +169,9 @@ export async function runExpiryNotificationScan() {
 }
 
 // Daily job: update statuses, then send reminders
-export async function runDailyExpiryCheck() {
+export async function runDailyExpiryCheck(tenant: { subdomain: string }) {
   await notificationRepository.refreshAllStatuses();
-  return runExpiryNotificationScan();
+  return runExpiryNotificationScan(tenant);
 }
 
 // Latest reminders sent, for the departments this role can see

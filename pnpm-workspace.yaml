@@ -2,5 +2,12 @@ packages:
   - apps/*
   - packages/*
 
-onlyBuiltDependencies:
-  - esbuild
+# Dependencies allowed to run install scripts
+allowBuilds:
+  esbuild: true
+
+overrides:
+  # drizzle-kit pulls an old esbuild through @esbuild-kit (GHSA-67mh-4wv8-2f99)
+  "@esbuild-kit/core-utils>esbuild": ^0.25.4
+  # eslint 10 still depends on a vulnerable minimatch (GHSA-g3hv-75wg-m249)
+  "minimatch@<11.0.1": ^11.0.1

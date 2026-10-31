@@ -5,7 +5,7 @@ Certiva (working name) is a multi-tenant compliance-tracking SaaS for companies 
 **Current scope: local development prototype only. Nothing is deployed.** Local stack: Docker Compose (Postgres 16, MinIO). Tenants are reached at `http://<subdomain>.certiva.localhost:<port>`. Email goes through Resend when a key is set. Deployment is the deferred Phase D in the migration plan.
 
 ## Commands
-See [README.md](README.md). Node 24 (`.nvmrc`) and pnpm. Run `pnpm typecheck && pnpm lint && pnpm test` before committing (the API tests need `TEST_DATABASE_URL`).
+See [README.md](README.md). Node 26 (`.nvmrc`) and pnpm 12. Run `pnpm typecheck && pnpm lint && pnpm test` before committing (the database tests need `TEST_DATABASE_URL` and `TEST_OWNER_DATABASE_URL`; see the README).
 
 ## Docs (read before changing anything)
 - [docs/target-architecture.md](docs/target-architecture.md): **the source of truth.** Change it through review before changing code that departs from it.

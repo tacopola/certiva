@@ -22,7 +22,7 @@ function readSecret(user: UserRow): string | null {
 }
 
 const UNREADABLE_2FA =
-  "Your two-factor setup can no longer be read (the server's JWT_SECRET changed). Ask another IT account to reset your 2FA, or run: npm run reset-2fa -- your-email";
+  "Your two-factor setup can no longer be read (the server's JWT_SECRET changed). Ask another IT account to reset your 2FA, or run: pnpm --filter @certiva/api reset-2fa -- <tenant> your-email";
 
 // Step 1 for both logins: check the password, the account and the portal
 export async function verifyPassword({ email, password }: LoginInput, portal: Portal, ip?: string) {

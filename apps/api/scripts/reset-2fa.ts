@@ -1,18 +1,29 @@
-import { pool } from "@certiva/db";
+import { pool, withTenant } from "@certiva/db";
+import * as tenantRepository from "../src/modules/tenants/tenant.repository";
 import * as userRepository from "../src/modules/users/user.repository";
 
 async function main() {
-  const [email] = process.argv.slice(2);
-  if (!email) {
-    console.error("Usage: npm run reset-2fa -- email@example.com");
+  // pnpm passes a literal "--" through
+  const [subdomain, email] = process.argv.slice(2).filter((a) => a !== "--");
+  if (!subdomain || !email) {
+    console.error("Usage: pnpm --filter @certiva/api reset-2fa -- <tenant> email@example.com");
     process.exit(1);
   }
-  const user = await userRepository.findByEmail(email);
-  if (!user) {
-    console.error(`No account with email ${email}.`);
+  const tenant = await tenantRepository.findBySubdomain(subdomain);
+  if (!tenant) {
+    console.error(`No tenant with subdomain "${subdomain}".`);
     process.exit(1);
   }
-  await userRepository.update(user.id, { totpSecret: null, totpEnabled: false });
+  const done = await withTenant(tenant.id, async () => {
+    const user = await userRepository.findByEmail(email);
+    if (!user) return false;
+    await userRepository.update(user.id, { totpSecret: null, totpEnabled: false });
+    return true;
+  });
+  if (!done) {
+    console.error(`No account with email ${email} in ${subdomain}.`);
+    process.exit(1);
+  }
   console.log(`Two-factor sign-in reset for ${email}. They set it up again at next sign-in.`);
   await pool.end();
 }

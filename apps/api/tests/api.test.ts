@@ -1,7 +1,7 @@
-// API tests against a real Postgres database.
-// Run: TEST_DATABASE_URL=postgres://... pnpm test
+// API tests against a real Postgres database, as tenant "pilot" (tenant #1 from migration 0015).
+// Run: TEST_DATABASE_URL=postgres://certiva_app:...@.../certiva_test pnpm test
 // Use a throwaway database that's been migrated (pnpm db:migrate).
-// Never point it at production: the reminder test marks reminders as sent for every record.
+// Never point it at production: the reminder test marks reminders as sent for every pilot record.
 import crypto from "node:crypto";
 import fs from "node:fs/promises";
 import { Secret, TOTP } from "otpauth";
@@ -12,7 +12,10 @@ const enabled = Boolean(process.env.TEST_DATABASE_URL);
 
 describe.skipIf(!enabled)("API", async () => {
   const { createApp } = await import("../src/app");
-  const { db, pool, inArray } = await import("@certiva/db");
+  const { db, pool, inArray, withTenant } = await import("@certiva/db");
+  const { onTenant, tenantBySubdomain } = await import("./helpers");
+  const { runExpiryNotificationScan } =
+    await import("../src/modules/notifications/notification.service");
   const schema = await import("@certiva/db/schema");
   const userRepository = await import("../src/modules/users/user.repository");
   const { hashPassword } = await import("../src/modules/users/user.service");
@@ -21,7 +24,11 @@ describe.skipIf(!enabled)("API", async () => {
   const hrHasAdministrative = canAccess("hr", "administrative");
   const hrHasProcurement = canAccess("hr", "procurement");
 
-  const app = createApp();
+  const app = onTenant(createApp(), "pilot");
+  const pilot = await tenantBySubdomain("pilot");
+  // Direct DB access outside a request needs the tenant, like the API itself
+  const asPilot = <T>(fn: () => Promise<T>) => withTenant(pilot.id, fn);
+  const scan = () => asPilot(() => runExpiryNotificationScan(pilot));
   const tag = crypto.randomUUID().slice(0, 8);
   const password = "password123";
   const emailFor = (role: string) => `${role}-${tag}@test.local`;
@@ -63,12 +70,9 @@ describe.skipIf(!enabled)("API", async () => {
   beforeAll(async () => {
     const passwordHash = await hashPassword(password);
     for (const role of ["admin", "hr", "it"] as const) {
-      const u = await userRepository.create({
-        name: `Test ${role}`,
-        email: emailFor(role),
-        role,
-        passwordHash,
-      });
+      const u = await asPilot(() =>
+        userRepository.create({ name: `Test ${role}`, email: emailFor(role), role, passwordHash })
+      );
       created.users.push(u.id);
     }
     admin = await signIn(emailFor("admin"));
@@ -87,7 +91,7 @@ describe.skipIf(!enabled)("API", async () => {
         | typeof schema.users,
       ids: number[]
     ) => {
-      if (ids.length) await db.delete(table).where(inArray(table.id, ids));
+      if (ids.length) await asPilot(() => db.delete(table).where(inArray(table.id, ids)));
     };
     await del(schema.equipment, created.equipment);
     await del(schema.employees, created.employees);
@@ -552,13 +556,11 @@ describe.skipIf(!enabled)("API", async () => {
     });
 
     it("renewing equipment and work passes restarts reminders", async () => {
-      const { runExpiryNotificationScan } =
-        await import("../src/modules/notifications/notification.service");
       const fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));
       vi.stubGlobal("fetch", fetchMock);
       try {
-        await runExpiryNotificationScan();
-        expect((await runExpiryNotificationScan()).sent).toBe(0);
+        await scan();
+        expect((await scan()).sent).toBe(0);
 
         const subjects = () =>
           fetchMock.mock.calls.map(
@@ -580,7 +582,7 @@ describe.skipIf(!enabled)("API", async () => {
           .field("nextInspectionDate", soon)
           .expect(200);
         await hr.patch(`/api/employees/${workerId}`).send({ workPassExpiry: soon }).expect(200);
-        const renewed = await runExpiryNotificationScan();
+        const renewed = await scan();
         expect(renewed.sent).toBe(6); // 30/14/7-day tiers for each of the two
       } finally {
         vi.unstubAllGlobals();
@@ -666,12 +668,10 @@ describe.skipIf(!enabled)("API", async () => {
     const email = `it2-${tag}@test.local`;
 
     beforeAll(async () => {
-      const u = await userRepository.create({
-        name: "Second IT",
-        email,
-        role: "it",
-        passwordHash: await hashPassword(password),
-      });
+      const passwordHash = await hashPassword(password);
+      const u = await asPilot(() =>
+        userRepository.create({ name: "Second IT", email, role: "it", passwordHash })
+      );
       created.users.push(u.id);
     });
 
@@ -706,8 +706,10 @@ describe.skipIf(!enabled)("API", async () => {
     });
 
     it("an unreadable 2FA secret gives a clear message, not a server error", async () => {
-      const user = (await userRepository.findByEmail(email))!;
-      await userRepository.update(user.id, { totpSecret: "not-decryptable" });
+      await asPilot(async () => {
+        const user = (await userRepository.findByEmail(email))!;
+        await userRepository.update(user.id, { totpSecret: "not-decryptable" });
+      });
       const res = await request(app).post("/api/auth/it-login").send({ email, password });
       expect(res.status).toBe(403);
       expect(res.body.error).toMatch(/reset-2fa/);
@@ -787,15 +789,13 @@ describe.skipIf(!enabled)("API", async () => {
       }[];
       expect(items.some((i) => i.id === employeeId && i.kind === "passport")).toBe(true);
 
-      const { runExpiryNotificationScan } =
-        await import("../src/modules/notifications/notification.service");
       // Mail is down: nothing is logged, so it retries next scan
       vi.stubGlobal(
         "fetch",
         vi.fn(async () => new Response("down", { status: 503 }))
       );
       try {
-        expect((await runExpiryNotificationScan()).sent).toBe(0);
+        expect((await scan()).sent).toBe(0);
       } finally {
         vi.unstubAllGlobals();
       }
@@ -803,12 +803,12 @@ describe.skipIf(!enabled)("API", async () => {
       const fetchMock = vi.fn(async () => new Response("{}", { status: 200 }));
       vi.stubGlobal("fetch", fetchMock);
       try {
-        expect((await runExpiryNotificationScan()).sent).toBeGreaterThan(0);
+        expect((await scan()).sent).toBeGreaterThan(0);
         const subjects = fetchMock.mock.calls.map(
           (c) => JSON.parse((c as unknown as [string, { body: string }])[1].body).subject as string
         );
         expect(subjects).toContain(`Action required: Profile ${tag}'s passport has expired`);
-        expect((await runExpiryNotificationScan()).sent).toBe(0);
+        expect((await scan()).sent).toBe(0);
       } finally {
         vi.unstubAllGlobals();
       }

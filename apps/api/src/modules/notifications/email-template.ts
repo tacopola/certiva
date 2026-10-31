@@ -1,8 +1,6 @@
-import { env } from "../../config/env";
 import type { NotificationTier } from "./notification.service";
 
 const COMPANY_NAME = "Ong Teng Chong Building Contractor PTE LTD";
-const APP_URL = env.APP_URL;
 
 const INK = "#2B2420";
 const STEEL = "#4A5A63";
@@ -136,15 +134,16 @@ export function subjectFor(tier: NotificationTier, item: ReminderItem): string {
   }
 }
 
-export function textFor(tier: NotificationTier, item: ReminderItem): string {
+// appUrl: the tenant's own link (tenantUrl), never the request Host
+export function textFor(tier: NotificationTier, item: ReminderItem, appUrl: string): string {
   const p = presentationFor(tier);
   const v = verbs(item, tier);
   return `${phrase(item)} ${v.body} ${formatDate(
     item.expiryDate
-  )}. Please follow up on renewal ${p.urgencyNote}.\n\nView in OTCBC Certification Tracker: ${APP_URL}`;
+  )}. Please follow up on renewal ${p.urgencyNote}.\n\nView in OTCBC Certification Tracker: ${appUrl}`;
 }
 
-export function htmlFor(tier: NotificationTier, item: ReminderItem): string {
+export function htmlFor(tier: NotificationTier, item: ReminderItem, appUrl: string): string {
   const p = presentationFor(tier);
   const v = verbs(item, tier);
   const bigLabel = v.bigLabel ?? p.bigLabel;
@@ -214,7 +213,7 @@ export function htmlFor(tier: NotificationTier, item: ReminderItem): string {
               <table role="presentation" cellpadding="0" cellspacing="0" style="margin-top:28px;">
                 <tr>
                   <td style="border-radius:3px; background:${p.accent};">
-                    <a href="${APP_URL}" style="display:inline-block; padding:13px 28px; font-family:${FONT}; font-size:14px; font-weight:700; color:#FFFFFF; text-decoration:none; letter-spacing:0.02em;">
+                    <a href="${escapeHtml(appUrl)}" style="display:inline-block; padding:13px 28px; font-family:${FONT}; font-size:14px; font-weight:700; color:#FFFFFF; text-decoration:none; letter-spacing:0.02em;">
                       View in OTCBC Certification Tracker →
                     </a>
                   </td>

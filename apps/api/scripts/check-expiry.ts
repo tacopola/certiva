@@ -1,9 +1,13 @@
 import { pool } from "@certiva/db";
-import { runDailyExpiryCheck } from "../src/modules/notifications/notification.service";
+import { runExpiryCheckForAllTenants } from "../src/modules/notifications/expiry.job";
 
 async function main() {
-  const result = await runDailyExpiryCheck();
-  console.log(`Scanned ${result.scanned} records, sent ${result.sent} notifications.`);
+  const result = await runExpiryCheckForAllTenants();
+  console.log(
+    result.ran
+      ? `Scanned ${result.scanned} records, sent ${result.sent} notifications.`
+      : "Another process is running the scan; nothing done."
+  );
   await pool.end();
 }
 

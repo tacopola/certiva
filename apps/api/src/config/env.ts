@@ -16,7 +16,10 @@ const envSchema = z.object({
     .optional()
     .transform((v) => v !== "false"),
 
-  APP_URL: z.string().default("http://localhost"),
+  // Tenants live at <subdomain>.<BASE_DOMAIN>
+  BASE_DOMAIN: z.string().default("certiva.localhost"),
+  // Links in emails; {subdomain} is replaced with the tenant's
+  TENANT_URL: z.string().includes("{subdomain}").default("http://{subdomain}.certiva.localhost:5173"),
   UPLOADS_DIR: z.string().default("./uploads"),
 
   RESEND_API_KEY: z.string().optional(),

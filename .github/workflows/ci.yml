@@ -26,18 +26,21 @@ jobs:
           --health-timeout 5s
           --health-retries 10
     env:
-      # Throwaway database just for this run
-      DATABASE_URL: postgres://test:test@localhost:5432/test
-      TEST_DATABASE_URL: postgres://test:test@localhost:5432/test
+      # Throwaway database just for this run. Migrations run as the owner (the
+      # service's superuser); the app and its tests connect as certiva_app, so RLS applies
+      MIGRATION_DATABASE_URL: postgres://test:test@localhost:5432/test
+      TEST_OWNER_DATABASE_URL: postgres://test:test@localhost:5432/test
+      TEST_DATABASE_URL: postgres://certiva_app:certiva_app@localhost:5432/test
       JWT_SECRET: ci-only-secret
     steps:
       - uses: actions/checkout@v7
-      - uses: pnpm/action-setup@v4
+      - uses: pnpm/action-setup@v6
       - uses: actions/setup-node@v7
         with:
           node-version-file: .nvmrc
           cache: pnpm
       - run: pnpm install --frozen-lockfile
+      - run: pnpm audit --audit-level moderate
       - run: pnpm typecheck
       - run: pnpm lint
       # The schema must match the committed migrations
@@ -46,5 +49,7 @@ jobs:
           pnpm db:generate
           test -z "$(git status --porcelain -- packages/db/migrations)"
       - run: pnpm db:migrate
+      # Migrations create certiva_app without LOGIN; its password lives outside the repo
+      - run: psql "$MIGRATION_DATABASE_URL" -c "ALTER ROLE certiva_app LOGIN PASSWORD 'certiva_app'"
       - run: pnpm test
       - run: pnpm build

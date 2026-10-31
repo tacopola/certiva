@@ -28,21 +28,29 @@ export const sessionCookieOptions: CookieOptions = {
   path: "/",
 };
 
-export function signSessionToken(user: SessionUser): string {
-  return jwt.sign({ id: user.id, email: user.email, role: user.role }, env.JWT_SECRET, {
-    expiresIn: env.JWT_EXPIRES_IN,
-  } as jwt.SignOptions);
+// tid = the tenant the session belongs to. It's only valid on that tenant's host
+export function signSessionToken(user: SessionUser, tenantId: number): string {
+  return jwt.sign(
+    { id: user.id, email: user.email, role: user.role, tid: tenantId },
+    env.JWT_SECRET,
+    { expiresIn: env.JWT_EXPIRES_IN } as jwt.SignOptions
+  );
 }
 
-// Returns null if the token is missing, expired or invalid
-export function verifySessionToken(token: string | undefined): SessionUser | null {
+// Returns null if the token is missing, expired, invalid or from another tenant
+export function verifySessionToken(
+  token: string | undefined,
+  tenantId: number
+): SessionUser | null {
   if (!token) return null;
   try {
     const payload = jwt.verify(token, env.JWT_SECRET) as Partial<SessionUser> & {
       purpose?: string;
+      tid?: number;
     };
     // Only real sessions, not the 2FA token below
     if (typeof payload.id !== "number" || payload.purpose) return null;
+    if (payload.tid !== tenantId) return null;
     return { id: payload.id, email: payload.email!, role: payload.role! };
   } catch {
     return null;
@@ -57,17 +65,23 @@ export const twoFactorCookieOptions: CookieOptions = {
   maxAge: 5 * 60 * 1000,
 };
 
-export function signTwoFactorToken(userId: number): string {
-  return jwt.sign({ sub: String(userId), purpose: "two_factor" }, env.JWT_SECRET, {
+export function signTwoFactorToken(userId: number, tenantId: number): string {
+  return jwt.sign({ sub: String(userId), purpose: "two_factor", tid: tenantId }, env.JWT_SECRET, {
     expiresIn: "5m",
   });
 }
 
-export function verifyTwoFactorToken(token: string | undefined): number | null {
+export function verifyTwoFactorToken(token: string | undefined, tenantId: number): number | null {
   if (!token) return null;
   try {
-    const payload = jwt.verify(token, env.JWT_SECRET) as { sub?: string; purpose?: string };
-    return payload.purpose === "two_factor" ? Number(payload.sub) : null;
+    const payload = jwt.verify(token, env.JWT_SECRET) as {
+      sub?: string;
+      purpose?: string;
+      tid?: number;
+    };
+    return payload.purpose === "two_factor" && payload.tid === tenantId
+      ? Number(payload.sub)
+      : null;
   } catch {
     return null;
   }

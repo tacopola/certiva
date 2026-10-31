@@ -1,5 +1,6 @@
-import { pgTable, serial, varchar, text, integer, timestamp, index } from "drizzle-orm/pg-core";
+import { pgTable, serial, varchar, text, integer, timestamp, index, foreignKey } from "drizzle-orm/pg-core";
 import { users } from "./users";
+import { tenantIdColumn } from "./tenants";
 
 // Who did what (shown in the IT portal).
 // The email is copied so the entry still makes sense after the user is deleted
@@ -7,7 +8,8 @@ export const auditLog = pgTable(
   "audit_log",
   {
     id: serial("id").primaryKey(),
-    actorId: integer("actor_id").references(() => users.id, { onDelete: "set null" }),
+    tenantId: tenantIdColumn(),
+    actorId: integer("actor_id"),
     actorEmail: varchar("actor_email", { length: 255 }),
     action: varchar("action", { length: 100 }).notNull(),
     entityType: varchar("entity_type", { length: 50 }),
@@ -19,5 +21,12 @@ export const auditLog = pgTable(
   (t) => [
     index("audit_log_created_at_idx").on(t.createdAt),
     index("audit_log_actor_id_idx").on(t.actorId),
+    index("audit_log_tenant_id_idx").on(t.tenantId),
+    // ON DELETE SET NULL (actor_id) in SQL; see migration 0015
+    foreignKey({
+      name: "audit_log_actor_fk",
+      columns: [t.tenantId, t.actorId],
+      foreignColumns: [users.tenantId, users.id],
+    }).onDelete("set null"),
   ]
 );

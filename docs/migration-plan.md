@@ -1,7 +1,7 @@
 # Certiva: migration plan
 
 > Target: [target-architecture.md](target-architecture.md). Current state and decisions: [audit.md](audit.md) (decisions in §11).
-> Status: **Phase 0 done (2026-10-31). Next: Phase 1.**
+> Status: **Phases 0 and 1 done (2026-10-31). Next: Phase 2.**
 
 ## Scope
 - **Phases 0–12 build a local development prototype.** Nothing is deployed.
@@ -12,7 +12,7 @@
 2. **Every migration must upgrade a pilot database.** The **pilot-upgrade test** is added in Phase 1 and must pass in every phase after it. It builds a database at the pilot's schema (migrations `0000`–`0014`) with fixture data, runs all Certiva migrations, and checks that every row arrived as tenant #1 with nothing lost. This is what keeps the Deployment phase safe.
 3. **Migrations use expand, then contract.** Old columns and tables are dropped only in a later migration, after their replacement has been verified.
 4. **Keep the stack.** Replacements are only the ones in [target §2](target-architecture.md#2-stack).
-5. **Rollback in development:** revert the PR, then run `pnpm db:reset` (drop the database, re-run migrations and seed). Production rollback is specified once, in the Deployment phase.
+5. **Rollback in development:** revert the PR, then run `pnpm db:reset` (deletes the local Docker database volume, then re-runs migrations and seed). Production rollback is specified once, in the Deployment phase.
 6. **Seed data:** `pnpm db:seed` creates tenant `pilot` (shaped like the pilot company: its branding, two teams, sites, assets, procurement categories) and tenant `demo` (a different industry). Cross-tenant tests always use both.
 
 ## Overview
@@ -54,7 +54,7 @@ Only `apps/api`, `apps/web` and `packages/db` are created in Phase 0. `apps/work
 - Copy `../dashboard-company` at `ad5a0a5` into `certiva/`. Exclude `.git`, `.env`, `node_modules`, `certs` and `.claude`. Then `git init`, so history stays in the reference repo.
 - pnpm workspace and Turborepo: `backend/` moves to `apps/api`, `frontend/` moves to `apps/web`, and `backend/src/db/*` plus `drizzle.config.ts` and `scripts/migrate.ts` move to `packages/db` (`@certiva/db`).
 - Lint rule: `pg` and `drizzle-orm` may be imported only in `packages/db`.
-- Pin Node 24 everywhere.
+- Pin Node everywhere (24 at Phase 0; moved to Node 26 LTS, pnpm 12 and the latest dependencies at the start of Phase 1).
 - `docker-compose.yml` is reduced to local Postgres for development.
 - CI keeps typecheck, lint, test and build. The image push and deploy jobs are removed. `deploy.sh`, `backup.sh`, the Dockerfiles and the nginx configs are not carried over; Phase D rebuilds them (the originals are in the baseline commit and in `../dashboard-company`).
 - `.env.example` per app (names only).
@@ -121,6 +121,26 @@ Only `apps/api`, `apps/web` and `packages/db` are created in Phase 0. `apps/work
 **Verify.** Run all suites. Open both tenants in two browser tabs, check that nothing crosses between them, and check that the pilot UI is unchanged.
 
 **Rollback.** Revert, then `pnpm db:reset`.
+
+**As built (2026-10-31).**
+- Before the phase, the toolchain moved to Node 26 LTS, pnpm 12 and the latest dependencies, with no known vulnerabilities. TypeScript stays at 6.0 until typescript-eslint supports 7. pnpm's 24-hour minimum release age is kept on. Overrides for two vulnerable transitive dependencies are documented in `pnpm-workspace.yaml`.
+- Migration `0015_multi_tenant_foundation` (hand-ordered from the drizzle-kit output) does the following:
+  - creates `tenants` and inserts tenant #1 `pilot`
+  - adds `tenant_id` (backfilled to 1) to all 15 tables
+  - makes uniqueness per tenant (emails case-insensitive) and adds composite foreign keys; deleting a project clears only `project_id`, via `SET NULL (project_id)`
+  - creates `certiva_app`, and applies RLS through `enable_tenant_rls()`
+- Deferred, because nothing uses them yet:
+  - `tenant_settings`: Phase 3 (MFA policy) or Phase 6 (branding)
+  - the `certiva_platform` role: Phase 5
+- The dev seed moved to `packages/db` (`pnpm db:seed`). It runs as the owner and creates tenant `demo`.
+- The reminder job runs per tenant under an advisory lock, and email links come from `TENANT_URL`. Phase 6 still owns branded emails.
+- Tests:
+  - the original 50, adapted only to run as `pilot`
+  - 2 for host parsing
+  - 9 for two-tenant isolation (`apps/api/tests/tenancy.test.ts`)
+  - 5 for RLS and the schema lint, plus the pilot-upgrade test (`packages/db/tests`)
+- The tests need `TEST_DATABASE_URL` (as `certiva_app`) and `TEST_OWNER_DATABASE_URL` (the migration role).
+- Rollback in production is part of Phase D.
 
 ---
 

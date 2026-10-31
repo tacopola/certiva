@@ -1,21 +1,22 @@
 {
   "name": "certiva",
   "private": true,
-  "packageManager": "pnpm@10.34.9",
+  "packageManager": "pnpm@12.16.1",
   "engines": {
-    "node": ">=24"
+    "node": ">=26"
   },
   "scripts": {
     "dev": "turbo run dev",
     "build": "turbo run build",
     "typecheck": "turbo run typecheck",
     "lint": "turbo run lint",
-    "test": "turbo run test",
+    "test": "turbo run test --concurrency=1",
     "db:generate": "pnpm --filter @certiva/db generate",
     "db:migrate": "pnpm --filter @certiva/db migrate",
-    "db:seed": "pnpm --filter @certiva/api db:seed"
+    "db:seed": "pnpm --filter @certiva/db seed",
+    "db:reset": "docker compose down -v && docker compose up -d --wait && pnpm db:migrate && pnpm db:seed"
   },
   "devDependencies": {
-    "turbo": "^2"
+    "turbo": "^2.11.10"
   }
 }

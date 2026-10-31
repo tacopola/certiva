@@ -2,6 +2,7 @@ import express from "express";
 import cookieParser from "cookie-parser";
 import { authenticate } from "./middleware/auth.middleware";
 import { errorHandler, notFoundHandler } from "./middleware/error.middleware";
+import { resolveTenant, tenantTransaction } from "./middleware/tenant.middleware";
 import authRoutes from "./modules/auth/auth.routes";
 import userRoutes from "./modules/users/user.routes";
 import employeeRoutes from "./modules/employees/employee.routes";
@@ -33,6 +34,8 @@ export function createApp() {
   api.get("/health", (_req, res) => {
     res.json({ ok: true });
   });
+  // Everything below runs as the host's tenant, in one RLS-scoped transaction
+  api.use(resolveTenant, tenantTransaction);
   api.use("/auth", authRoutes);
   // Everything below needs a logged-in user
   api.use(authenticate);

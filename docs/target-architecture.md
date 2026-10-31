@@ -18,7 +18,7 @@ The pilot app's stack is kept. Each change below fills a requirement the current
 
 | Concern | Choice | Status |
 |---|---|---|
-| Language | TypeScript (strict), Node.js 24 LTS | kept |
+| Language | TypeScript 6 (strict), Node.js 26 LTS | kept (TypeScript 7 waits for typescript-eslint support) |
 | API | Express 5, modular monolith (`routes → controller → service → repository`) | kept |
 | Validation | Zod 4 at every API boundary; schemas shared in `packages/shared` | kept, moved to a shared package |
 | DB | PostgreSQL 16, Drizzle ORM, SQL migrations committed to the repo | kept, plus RLS |
@@ -59,7 +59,7 @@ Rules:
 
 ### 4.2 Tenant resolution
 - Tenant users reach `https://<subdomain>.<domain>`, with wildcard DNS (`*.<domain>`) and a wildcard TLS certificate.
-- The API reads the `Host` header, but only as passed on by the trusted proxy. It must end in the configured base domain; any other host gets a 404. The leftmost label is looked up in `tenants.subdomain`, with a short in-process cache (≤ 60 s).
+- The API reads the raw `Host` header (never `X-Forwarded-Host`; the proxy must pass `Host` through unchanged, which the dev Vite proxy does with `changeOrigin: false`). It must be one label under the configured base domain (`BASE_DOMAIN`); any other host gets a 404. The label is looked up in `tenants.subdomain` with one indexed query per request. Add an in-process cache only if that query shows up in measurements.
 - Unknown subdomain: 404. Suspended tenant: login is refused and existing sessions are rejected, with a neutral message. Data is kept.
 - Reserved subdomains, which can never be tenants: `admin, api, app, www, mail, static, assets, status, support, docs, auth, login` **(proposed)**.
 - Subdomain format: `^[a-z][a-z0-9-]{1,38}[a-z0-9]$`, unique, and immutable after creation **(proposed; renaming breaks links and bookmarks)**.
@@ -72,9 +72,9 @@ Rules:
 **Database roles**
 | Role | Used by | Rights |
 |---|---|---|
-| `certiva_owner` | migrations only | owns all tables, runs DDL |
+| `certiva_owner` | migrations, data migrations, dev seed | owns all tables, runs DDL. May have `BYPASSRLS` (locally it is the compose superuser `certiva`), so it is never used by an app |
 | `certiva_app` | `apps/api` (tenant routes), `apps/worker` | DML on tenant tables, `NOBYPASSRLS`. SELECT only on `tenants`. No access to platform tables |
-| `certiva_platform` | `apps/api` (admin routes), `apps/worker` (lifecycle jobs) | DML on platform tables (`tenants`, `platform_admins`, `starter_packs`, …). For tenant data it sets tenant context like `certiva_app` and stays under RLS. `NOBYPASSRLS` |
+| `certiva_platform` | `apps/api` (admin routes), `apps/worker` (lifecycle jobs). Created in Phase 5 | DML on platform tables (`tenants`, `platform_admins`, `starter_packs`, …). For tenant data it sets tenant context like `certiva_app` and stays under RLS. `NOBYPASSRLS` |
 
 No application role owns tables or has `BYPASSRLS`. Every tenant table has both `ENABLE` and `FORCE ROW LEVEL SECURITY`.
 
@@ -94,6 +94,7 @@ CREATE POLICY tenant_isolation ON <t>
   WITH CHECK (tenant_id = NULLIF(current_setting('app.tenant_id', true), '')::bigint);
 ```
 
+- **SQL helpers** (migration 0015): `current_tenant_id()` reads the setting; `enable_tenant_rls('<table>')` applies `ENABLE` + `FORCE` + the policy and is what later migrations call for each new tenant table.
 - **Fail closed.** If no tenant is set, the expression is NULL, so a query sees no rows and an insert fails.
 - **Default from context.** `tenant_id` defaults to `NULLIF(current_setting('app.tenant_id', true), '')::bigint`. Inserts made under a tenant context get the right tenant without every repository passing it, and inserts without a context fail on `NOT NULL`.
 - **Cross-tenant references are impossible.** Each tenant table has `UNIQUE (tenant_id, id)`, and child tables use composite foreign keys `(tenant_id, parent_id) REFERENCES parent(tenant_id, id)`. This matters because FK checks bypass RLS.
@@ -113,9 +114,11 @@ nginx/LB ─► resolveTenant(Host) ─► authenticate(session cookie; session.
         ─► requirePermission('records.write') ─► controller ─► service ─► repository (db = current tx) ─► COMMIT
 ```
 
-- `packages/db` exports `db`, which resolves to the current request's transaction from `AsyncLocalStorage`. It throws if used on a tenant table with no context. Repositories keep their current shape.
+- `packages/db` exports `db`, which resolves to the current tenant transaction from `AsyncLocalStorage` and throws outside one; `withTenant(id, fn)`, which opens that transaction; and `platformDb`, for platform tables only (tenant tables return no rows there). Repositories keep their current shape.
+- The response is held until the transaction commits (`tenantTransaction` intercepts `res.end`), so the browser's next request always sees the writes. A failed `COMMIT` returns 500, never a false success.
+- A transaction is one connection, which runs one query at a time, so `withTenant` queues the queries that services issue in parallel (`Promise.all`).
 - Login and password-reset routes run in a tenant transaction too, so the user lookup is already scoped to the resolved tenant.
-- Slow external calls (email, S3) are not made while holding the transaction. They happen after commit or in the worker.
+- Slow external calls (email, S3) are not made while holding the transaction. They happen after commit or in the worker. Exception until Phase 2: the reminder job still sends email inside each tenant's transaction.
 
 ### 4.5 Background jobs
 - `apps/worker` loops over active tenants and runs each tenant's work in its own tenant transaction, with the same helper as the API.
@@ -413,7 +416,7 @@ Supporting tables:
 | Injection | Drizzle with parameterised SQL only; `sql.raw` banned outside `packages/db` migrations |
 | Insecure design | this document |
 | Security misconfiguration | security headers and strict CSP from nginx; no stack traces in production |
-| Vulnerable components | `pnpm audit` and Dependabot in CI |
+| Vulnerable components | `pnpm audit` in CI; pnpm `minimumReleaseAge` (packages under 24 hours old are refused); overrides for vulnerable transitive deps, documented in `pnpm-workspace.yaml` |
 | Identification and authentication failures | §5 |
 | Data integrity | signed images built only by CI |
 | Logging and monitoring failures | §12 and alerting |

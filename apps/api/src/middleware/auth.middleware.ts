@@ -9,6 +9,7 @@ import {
   type SessionUser,
 } from "../lib/session";
 import * as userRepository from "../modules/users/user.repository";
+import { currentTenant } from "./tenant.middleware";
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
@@ -20,9 +21,10 @@ declare global {
   }
 }
 
-// Checks the session cookie. The role is read from the DB so changes apply right away
+// Checks the session cookie, which must belong to this host's tenant.
+// The role is read from the DB so changes apply right away
 export async function authenticate(req: Request, _res: Response, next: NextFunction) {
-  const session = verifySessionToken(req.cookies?.[SESSION_COOKIE]);
+  const session = verifySessionToken(req.cookies?.[SESSION_COOKIE], currentTenant(req).id);
   if (!session) throw new UnauthorizedError();
   const user = await userRepository.findById(session.id);
   if (!user || !user.active) throw new UnauthorizedError();
