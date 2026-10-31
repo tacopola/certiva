@@ -113,6 +113,20 @@
       "when": 1793461695561,
       "tag": "0015_multi_tenant_foundation",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1793462827030,
+      "tag": "0016_auth_hardening",
+      "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1793462836079,
+      "tag": "0017_drop_users_active",
+      "breakpoints": true
     }
   ]
 }

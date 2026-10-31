@@ -1,4 +1,4 @@
-import { pgTable, serial, varchar, timestamp, date, unique } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, varchar, timestamp, date, unique } from "drizzle-orm/pg-core";
 import { employeeTypeEnum, workPassTypeEnum } from "./enums";
 import { tenantIdColumn } from "./tenants";
 
@@ -16,8 +16,12 @@ export const employees = pgTable(
     employeeType: employeeTypeEnum("employee_type").notNull().default("worker"),
     // "local" = citizen/PR, null = not recorded yet
     workPassType: workPassTypeEnum("work_pass_type"),
-    // NRIC for citizens/PRs, FIN for foreigners (FIN expires)
-    nricFin: varchar("nric_fin", { length: 20 }),
+    // NRIC for citizens/PRs, FIN for foreigners (FIN expires). Encrypted with
+    // PII_ENCRYPTION_KEY (@certiva/db/crypto); the API only ever returns it masked
+    nricFinEnc: text("nric_fin_enc"),
+    // The pilot's plaintext column. Always NULL once `pnpm db:migrate` has run its
+    // data steps; dropped by a later migration (Phase D)
+    nricFinPlaintext: varchar("nric_fin", { length: 20 }),
     finExpiry: date("fin_expiry"),
     // Work permit / pass number and expiry
     workPassNumber: varchar("work_pass_number", { length: 50 }),

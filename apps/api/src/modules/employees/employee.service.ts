@@ -1,5 +1,6 @@
 import { computeStatus } from "../../lib/cert-expiry";
 import { BadRequestError, NotFoundError } from "../../lib/errors";
+import { decryptNric, encryptNric, isMaskedNric, maskNric } from "../../lib/nric";
 import { rowErrors, sheetRow } from "../../lib/import";
 import type { Actor } from "../../lib/session";
 import * as auditService from "../audit/audit.service";
@@ -8,16 +9,40 @@ import type { CreateEmployeeInput, EmployeeType, UpdateEmployeeInput } from "./e
 
 type ProjectRef = { id: number; code: string; name: string };
 
+type StoredNric = { tenantId: number; nricFinEnc: string | null; nricFinPlaintext: string | null };
+
+// What the API returns: the NRIC/FIN masked, never the ciphertext
+function toPublic<T extends StoredNric>({ nricFinEnc, nricFinPlaintext: _plain, ...e }: T) {
+  return { ...e, nricFin: nricFinEnc ? maskNric(decryptNric(nricFinEnc, e.tenantId)) : null };
+}
+
+// Input NRIC/FIN -> the stored column. undefined = leave as is. The masked value an
+// edit form sends back unchanged also means "leave as is"
+function nricChange(
+  input: string | null | undefined,
+  tenantId: number,
+  existing?: StoredNric
+): { nricFinEnc?: string | null } {
+  if (input === undefined) return {};
+  if (input === null) return { nricFinEnc: null };
+  if (isMaskedNric(input)) {
+    const current = existing?.nricFinEnc ? maskNric(decryptNric(existing.nricFinEnc, tenantId)) : null;
+    if (input !== current) throw new BadRequestError("Enter the full NRIC/FIN");
+    return {};
+  }
+  return { nricFinEnc: encryptNric(input, tenantId) };
+}
+
 // Adds today's statuses and a sorted list of projects
 function withStatuses<
-  T extends {
+  T extends StoredNric & {
     workPassExpiry: string | null;
     passportExpiry: string | null;
     projectLinks: { project: ProjectRef }[];
   },
 >({ projectLinks, ...e }: T) {
   return {
-    ...e,
+    ...toPublic(e),
     projects: projectLinks.map((l) => l.project).sort((a, b) => a.code.localeCompare(b.code)),
     workPassStatus: e.workPassExpiry ? computeStatus(e.workPassExpiry) : null,
     passportStatus: e.passportExpiry ? computeStatus(e.passportExpiry) : null,
@@ -62,25 +87,28 @@ function withoutLocalPassDetails<T extends { workPassType?: string | null }>(inp
     : input;
 }
 
-export async function create(actor: Actor, rawInput: CreateEmployeeInput) {
-  const input = withoutLocalPassDetails(rawInput);
+export async function create(actor: Actor, rawInput: CreateEmployeeInput, tenantId: number) {
+  const { nricFin, ...input } = withoutLocalPassDetails(rawInput);
   assertValid(input);
-  const employee = await employeeRepository.create(input);
+  const employee = await employeeRepository.create({ ...input, ...nricChange(nricFin, tenantId) });
   await auditService.record(actor, {
     action: "employee.create",
     entityType: "employee",
     entityId: employee.id,
     summary: `Added employee ${employee.name}`,
   });
-  return employee;
+  return toPublic(employee);
 }
 
 export async function update(actor: Actor, id: number, rawInput: UpdateEmployeeInput) {
-  const input = withoutLocalPassDetails(rawInput);
+  const { nricFin, ...input } = withoutLocalPassDetails(rawInput);
   const existing = await employeeRepository.findById(id);
   if (!existing) throw new NotFoundError("Employee not found");
   assertValid({ ...existing, ...input });
-  const employee = (await employeeRepository.update(id, input))!;
+  const employee = (await employeeRepository.update(id, {
+    ...input,
+    ...nricChange(nricFin, existing.tenantId, existing),
+  }))!;
   await auditService.record(actor, {
     action: "employee.update",
     entityType: "employee",
@@ -90,7 +118,21 @@ export async function update(actor: Actor, id: number, rawInput: UpdateEmployeeI
         ? `Updated ${employee.name}: work pass expiry ${existing.workPassExpiry ?? "—"} → ${employee.workPassExpiry ?? "—"}`
         : `Updated employee ${employee.name}`,
   });
-  return employee;
+  return toPublic(employee);
+}
+
+// The full NRIC/FIN, for the one person who asked. Every reveal is in the audit log
+export async function revealNric(actor: Actor, id: number) {
+  const existing = await employeeRepository.findById(id);
+  if (!existing) throw new NotFoundError("Employee not found");
+  const nricFin = existing.nricFinEnc ? decryptNric(existing.nricFinEnc, existing.tenantId) : null;
+  await auditService.record(actor, {
+    action: "employee.nric_revealed",
+    entityType: "employee",
+    entityId: id,
+    summary: `Viewed the full NRIC/FIN of ${existing.name}`,
+  });
+  return { nricFin };
 }
 
 // Also deletes their certificate records
@@ -108,7 +150,7 @@ export async function remove(actor: Actor, id: number) {
 }
 
 // Import from Excel. Names must be unique so certificates can match them
-export async function importMany(actor: Actor, rows: CreateEmployeeInput[]) {
+export async function importMany(actor: Actor, rows: CreateEmployeeInput[], tenantId: number) {
   const taken = new Set((await employeeRepository.list()).map((e) => e.name.trim().toLowerCase()));
   const errors: string[] = [];
   rows.forEach((row, i) => {
@@ -119,10 +161,18 @@ export async function importMany(actor: Actor, rows: CreateEmployeeInput[]) {
     if (row.workPassExpiry && !row.workPassType) {
       errors.push(`Row ${sheetRow(i)}: work pass expiry given without a pass type`);
     }
+    if (row.nricFin && isMaskedNric(row.nricFin)) {
+      errors.push(`Row ${sheetRow(i)}: enter the full NRIC/FIN`);
+    }
   });
   if (errors.length) throw rowErrors(errors);
 
-  const created = await employeeRepository.createMany(rows.map(withoutLocalPassDetails));
+  const created = await employeeRepository.createMany(
+    rows.map((row) => {
+      const { nricFin, ...rest } = withoutLocalPassDetails(row);
+      return { ...rest, ...nricChange(nricFin, tenantId) };
+    })
+  );
   await auditService.record(actor, {
     action: "employee.import",
     entityType: "employee",

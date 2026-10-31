@@ -1,5 +1,4 @@
 import { useMemo, useState } from "react";
-import { KeyRound } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -30,16 +29,17 @@ import { useSessionUser, type Role } from "@/features/auth/api";
 import {
   createUser,
   deleteUser,
-  generatePassword,
-  resetUserPassword,
+  resendInvite,
   resetUserTwoFactor,
   ROLE_LABELS,
+  sendPasswordReset,
   setUserActive,
+  STATUS_LABELS,
   updateUser,
   type UserAccount,
 } from "../api";
 
-const emptyForm = { name: "", email: "", role: "hr" as Role, password: "" };
+const emptyForm = { name: "", email: "", role: "hr" as Role };
 
 function RoleSelect({
   id,
@@ -76,8 +76,6 @@ export function UsersTable({ users }: { users: UserAccount[] }) {
   const [form, setForm] = useState(emptyForm);
   const [editingId, setEditingId] = useState<number | null>(null);
   const [editForm, setEditForm] = useState(emptyForm);
-  const [resettingId, setResettingId] = useState<number | null>(null);
-  const [newPassword, setNewPassword] = useState("");
   const [search, setSearch] = useState("");
   const [roleFilter, setRoleFilter] = useState("all");
   const [statusFilter, setStatusFilter] = useState("all");
@@ -87,7 +85,7 @@ export function UsersTable({ users }: { users: UserAccount[] }) {
     const q = search.trim().toLowerCase();
     return users
       .filter((u) => roleFilter === "all" || u.role === roleFilter)
-      .filter((u) => statusFilter === "all" || (statusFilter === "active") === u.active)
+      .filter((u) => statusFilter === "all" || u.status === statusFilter)
       .filter((u) => !q || u.name.toLowerCase().includes(q) || u.email.toLowerCase().includes(q));
   }, [users, search, roleFilter, statusFilter]);
 
@@ -100,12 +98,8 @@ export function UsersTable({ users }: { users: UserAccount[] }) {
         { header: "Name", value: (u) => u.name, width: 24 },
         { header: "Email", value: (u) => u.email, width: 30 },
         { header: "Role", value: (u) => ROLE_LABELS[u.role], width: 24 },
-        { header: "Status", value: (u) => (u.active ? "Active" : "Deactivated") },
-        {
-          header: "Two-factor",
-          value: (u) => (u.role !== "it" ? "—" : u.totpEnabled ? "Set up" : "Not set up yet"),
-          width: 16,
-        },
+        { header: "Status", value: (u) => STATUS_LABELS[u.status] },
+        { header: "Two-factor", value: (u) => (u.totpEnabled ? "On" : "Off"), width: 16 },
         {
           header: "Last sign-in",
           value: (u) => (u.lastLoginAt ? formatDateTime(u.lastLoginAt) : "Never"),
@@ -123,28 +117,21 @@ export function UsersTable({ users }: { users: UserAccount[] }) {
 
   function handleAdd(e: React.FormEvent) {
     e.preventDefault();
-    const { email, password } = form;
-    run(
-      () => createUser(form),
-      () => {
-        setForm(emptyForm);
-        setNotice(
-          `Account created for ${email}. Temporary password: ${password} — share it securely.`
-        );
-      }
-    );
+    const { email } = form;
+    run(async () => {
+      const { inviteSent } = await createUser(form);
+      setForm(emptyForm);
+      setNotice(
+        inviteSent
+          ? `Invite sent to ${email}. They choose their own password from the email.`
+          : `Account created for ${email}, but the invite email couldn't be sent. Use "Resend invite".`
+      );
+    });
   }
 
   function startEdit(u: UserAccount) {
-    setResettingId(null);
     setEditingId(u.id);
-    setEditForm({ name: u.name, email: u.email, role: u.role, password: "" });
-  }
-
-  function startReset(u: UserAccount) {
-    setEditingId(null);
-    setResettingId(u.id);
-    setNewPassword(generatePassword());
+    setEditForm({ name: u.name, email: u.email, role: u.role });
   }
 
   return (
@@ -154,7 +141,8 @@ export function UsersTable({ users }: { users: UserAccount[] }) {
           <CardTitle>Provision an account</CardTitle>
           <CardDescription>
             Admin accounts use the Administrative department, HR accounts the Human Resource
-            department. IT accounts can only use this portal.
+            department. IT accounts can only use this portal. The person gets an email to choose
+            their own password.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -186,28 +174,8 @@ export function UsersTable({ users }: { users: UserAccount[] }) {
                 onChange={(role) => setForm({ ...form, role })}
               />
             </div>
-            <div className="flex flex-col gap-1.5">
-              <Label htmlFor="user-password">Temporary password</Label>
-              <div className="flex gap-2">
-                <Input
-                  id="user-password"
-                  required
-                  minLength={8}
-                  className="w-[170px] font-mono"
-                  value={form.password}
-                  onChange={(e) => setForm({ ...form, password: e.target.value })}
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={() => setForm({ ...form, password: generatePassword() })}
-                >
-                  Generate
-                </Button>
-              </div>
-            </div>
             <Button type="submit" disabled={isPending}>
-              Create account
+              Send invite
             </Button>
           </form>
         </CardContent>
@@ -218,7 +186,7 @@ export function UsersTable({ users }: { users: UserAccount[] }) {
           <div>
             <CardTitle>User accounts</CardTitle>
             <CardDescription>
-              {users.filter((u) => u.active).length} active of {users.length} accounts.
+              {users.filter((u) => u.status === "active").length} active of {users.length} accounts.
             </CardDescription>
           </div>
           <div className="flex items-center gap-3">
@@ -246,7 +214,8 @@ export function UsersTable({ users }: { users: UserAccount[] }) {
               <SelectContent>
                 <SelectItem value="all">All statuses</SelectItem>
                 <SelectItem value="active">Active</SelectItem>
-                <SelectItem value="inactive">Deactivated</SelectItem>
+                <SelectItem value="invited">Invited</SelectItem>
+                <SelectItem value="suspended">Deactivated</SelectItem>
               </SelectContent>
             </Select>
             <DownloadButton
@@ -335,7 +304,7 @@ export function UsersTable({ users }: { users: UserAccount[] }) {
                   );
                 }
                 return (
-                  <TableRow key={u.id} className={u.active ? undefined : "opacity-60"}>
+                  <TableRow key={u.id} className={u.status === "suspended" ? "opacity-60" : undefined}>
                     <SelectRowCell selection={selection} rowKey={u.id} label={u.email} />
                     <TableCell>
                       <p className="font-medium text-foreground">
@@ -348,59 +317,60 @@ export function UsersTable({ users }: { users: UserAccount[] }) {
                     </TableCell>
                     <TableCell className="text-muted-foreground">{ROLE_LABELS[u.role]}</TableCell>
                     <TableCell>
-                      <Badge variant={u.active ? "success" : "secondary"}>
-                        {u.active ? "Active" : "Deactivated"}
+                      <Badge variant={u.status === "active" ? "success" : "secondary"}>
+                        {STATUS_LABELS[u.status]}
                       </Badge>
-                      {u.role === "it" && (
-                        <p className="mt-1 text-xs text-muted-foreground">
-                          2FA {u.totpEnabled ? "set up" : "not set up yet"}
-                        </p>
-                      )}
+                      <p className="mt-1 text-xs text-muted-foreground">
+                        2FA {u.totpEnabled ? "on" : "off"}
+                      </p>
                     </TableCell>
                     <TableCell className="whitespace-nowrap tabular-nums text-muted-foreground">
                       {u.lastLoginAt ? formatDateTime(u.lastLoginAt) : "Never"}
                     </TableCell>
                     <TableCell className="text-right">
-                      {resettingId === u.id ? (
-                        <div className="flex items-center justify-end gap-2">
-                          <KeyRound className="h-4 w-4 text-muted-foreground" />
-                          <Input
-                            aria-label="New password"
-                            className="w-[160px] font-mono"
-                            minLength={8}
-                            value={newPassword}
-                            onChange={(e) => setNewPassword(e.target.value)}
-                          />
-                          <Button
-                            size="sm"
-                            disabled={isPending}
-                            onClick={() =>
-                              run(
-                                () => resetUserPassword(u.id, newPassword),
-                                () => {
-                                  setResettingId(null);
-                                  setNotice(
-                                    `Password reset for ${u.email}. New password: ${newPassword} — share it securely.`
-                                  );
-                                }
-                              )
-                            }
-                          >
-                            Set password
-                          </Button>
-                          <Button size="sm" variant="outline" onClick={() => setResettingId(null)}>
-                            Cancel
-                          </Button>
-                        </div>
-                      ) : (
                         <div className="space-x-2">
                           <Button size="sm" variant="soft" onClick={() => startEdit(u)}>
                             Edit
                           </Button>
-                          <Button size="sm" variant="soft" onClick={() => startReset(u)}>
-                            Reset password
-                          </Button>
-                          {u.role === "it" && u.totpEnabled && (
+                          {u.status === "invited" && (
+                            <Button
+                              size="sm"
+                              variant="soft"
+                              disabled={isPending}
+                              onClick={() =>
+                                run(async () => {
+                                  const { inviteSent } = await resendInvite(u.id);
+                                  setNotice(
+                                    inviteSent
+                                      ? `Invite re-sent to ${u.email}. The old link no longer works.`
+                                      : `The invite email to ${u.email} couldn't be sent.`
+                                  );
+                                })
+                              }
+                            >
+                              Resend invite
+                            </Button>
+                          )}
+                          {u.status === "active" && (
+                            <Button
+                              size="sm"
+                              variant="soft"
+                              disabled={isPending}
+                              onClick={() =>
+                                run(async () => {
+                                  const { sent } = await sendPasswordReset(u.id);
+                                  setNotice(
+                                    sent
+                                      ? `Password reset link sent to ${u.email}. It works once and expires in 30 minutes.`
+                                      : `The reset email to ${u.email} couldn't be sent.`
+                                  );
+                                })
+                              }
+                            >
+                              Send reset link
+                            </Button>
+                          )}
+                          {u.totpEnabled && (
                             <Button
                               size="sm"
                               variant="soft"
@@ -408,7 +378,7 @@ export function UsersTable({ users }: { users: UserAccount[] }) {
                               onClick={() => {
                                 if (
                                   window.confirm(
-                                    `Reset two-factor sign-in for ${u.email}? They will scan a new QR code at their next sign-in.`
+                                    `Reset two-factor sign-in for ${u.email}? They will be signed out and set it up again at their next sign-in.`
                                   )
                                 ) {
                                   run(
@@ -424,11 +394,11 @@ export function UsersTable({ users }: { users: UserAccount[] }) {
                           {!isMe && (
                             <Button
                               size="sm"
-                              variant={u.active ? "soft-destructive" : "soft"}
+                              variant={u.status === "suspended" ? "soft" : "soft-destructive"}
                               disabled={isPending}
-                              onClick={() => run(() => setUserActive(u.id, !u.active))}
+                              onClick={() => run(() => setUserActive(u.id, u.status === "suspended"))}
                             >
-                              {u.active ? "Deactivate" : "Reactivate"}
+                              {u.status === "suspended" ? "Reactivate" : "Deactivate"}
                             </Button>
                           )}
                           {!isMe && (
@@ -450,7 +420,6 @@ export function UsersTable({ users }: { users: UserAccount[] }) {
                             </Button>
                           )}
                         </div>
-                      )}
                     </TableCell>
                   </TableRow>
                 );

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { nricInputSchema } from "../../lib/nric";
 import { optionalIsoDate, optionalText } from "../../lib/validation";
 
 export const employeeTypeSchema = z.enum(["office_staff", "worker"]);
@@ -15,7 +16,8 @@ export const createEmployeeSchema = z.object({
   workPassType: z
     .preprocess((v) => (v === "" ? null : v), workPassTypeSchema.nullish())
     .transform((v) => v ?? null),
-  nricFin: optionalText(20),
+  // Encrypted before it reaches the database; returned masked
+  nricFin: nricInputSchema,
   finExpiry: optionalIsoDate,
   workPassNumber: optionalText(50),
   workPassExpiry: optionalIsoDate,

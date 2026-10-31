@@ -1,11 +1,13 @@
 import { pool, withTenant } from "@certiva/db";
 import { roleSchema } from "../src/modules/users/user.schema";
-import { hashPassword } from "../src/modules/users/user.service";
+import { hashPassword, newPasswordSchema } from "../src/lib/passwords";
 import * as tenantRepository from "../src/modules/tenants/tenant.repository";
 import * as userRepository from "../src/modules/users/user.repository";
 
 async function main() {
-  // pnpm passes a literal "--" through
+  // Bootstraps an account with a password, for the platform operator (e.g. a tenant's
+// first IT account). Everyone else is invited from the app. Phase 5 replaces this.
+// pnpm passes a literal "--" through
   const [roleArg, subdomain, name, email, password] = process.argv.slice(2).filter((a) => a !== "--");
   const role = roleSchema.safeParse(roleArg);
   if (!role.success || !subdomain || !name || !email || !password) {
@@ -17,8 +19,9 @@ async function main() {
     );
     process.exit(1);
   }
-  if (password.length < 8) {
-    console.error("Password must be at least 8 characters.");
+  const strong = newPasswordSchema.safeParse(password);
+  if (!strong.success) {
+    console.error(strong.error.issues[0].message);
     process.exit(1);
   }
   const tenant = await tenantRepository.findBySubdomain(subdomain);

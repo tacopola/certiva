@@ -6,6 +6,7 @@ import { StatCard } from "@/components/shared/StatCard";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { useAuditLog } from "@/features/audit/api";
 import { AuditTable } from "@/features/audit/components/AuditTable";
+import { MfaPolicyCard } from "@/features/settings/MfaPolicyCard";
 import { ROLE_LABELS, useUsers } from "@/features/users/api";
 import { formatDateTime } from "@/lib/format";
 
@@ -15,7 +16,8 @@ export function ItOverviewPage() {
   const failed = useAuditLog({ action: "auth.login_failed", limit: 1, offset: 0 });
 
   const list = users.data ?? [];
-  const active = list.filter((u) => u.active);
+  const active = list.filter((u) => u.status === "active");
+  const deactivated = list.filter((u) => u.status === "suspended");
   const recentSignIns = [...list]
     .filter((u) => u.lastLoginAt)
     .sort((a, b) => b.lastLoginAt!.localeCompare(a.lastLoginAt!))
@@ -44,9 +46,9 @@ export function ItOverviewPage() {
               <StatCard label="Active" value={active.length} icon={UserCheck} tone="success" />
               <StatCard
                 label="Deactivated"
-                value={list.length - active.length}
+                value={deactivated.length}
                 icon={UserX}
-                tone={list.length - active.length > 0 ? "warning" : "default"}
+                tone={deactivated.length > 0 ? "warning" : "default"}
               />
               <StatCard
                 label="Failed sign-ins"
@@ -56,6 +58,8 @@ export function ItOverviewPage() {
                 hint="All time"
               />
             </div>
+
+            <MfaPolicyCard />
 
             <div className="grid gap-6 xl:grid-cols-3">
               <Card>

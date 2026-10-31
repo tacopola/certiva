@@ -1,7 +1,8 @@
 # Certiva: migration plan
 
 > Target: [target-architecture.md](target-architecture.md). Current state and decisions: [audit.md](audit.md) (decisions in §11).
-> Status: **Phases 0 and 1 done (2026-10-31). Next: Phase 2.**
+> Status: **Phases 0, 1 and 3 done (2026-11-01). Next: Phase 4.**
+> Order changed (2026-11-01): 3 → 4 → 5 come before 2, because the service admin app (5) needs invites and MFA (3) and the new roles (4). Phase 2 only matters with several servers, and must land before Phase 7.
 
 ## Scope
 - **Phases 0–12 build a local development prototype.** Nothing is deployed.
@@ -222,6 +223,32 @@ Only `apps/api`, `apps/web` and `packages/db` are created in Phase 0. `apps/work
 **Verify.** Walk through every flow with Google and Microsoft Authenticator.
 
 **Rollback.** Revert, then `pnpm db:reset`.
+
+**As built (2026-11-01).**
+- Migrations:
+  - `0016_auth_hardening` creates `tenant_settings` (only `mfa_policy` so far), `sessions`, `auth_tokens` and `mfa_recovery_codes`, all under RLS.
+  - It also adds `users.status` (backfilled from `active`), `mfa_last_step` and the lockout fields, and `employees.nric_fin_enc`.
+  - `0017_drop_users_active` drops `active`.
+- Removed instead of migrated:
+  - JWT sessions are gone entirely (`jsonwebtoken` removed). Nothing was deployed, so no cookie exchange was needed.
+  - A half-finished MFA sign-in is a `sessions` row with `mfa_pending`: 5 minutes, at most 5 wrong codes.
+- Field encryption lives in `@certiva/db/crypto`. The data steps that `pnpm db:migrate` runs after the SQL use it:
+  - encrypt plaintext NRIC/FIN
+  - re-encrypt the pilot's TOTP secrets with `LEGACY_JWT_SECRET`
+  - they refuse to run without keys, and running them twice is safe
+- The plaintext `nric_fin` column stays (always NULL) until a contract migration in Phase D.
+- NRIC/FIN:
+  - Checksums are verified for S/T/F/G. M-series FINs are format-checked only.
+  - Reveal is limited to the HR department until Phase 4's `employees.read_sensitive`.
+- Login protection: lockout per account is in Postgres. Per-IP limits stay at the edge (Phase D).
+- Email:
+  - Without `RESEND_API_KEY`, emails are printed to the console (development).
+  - Tests route every email to an outbox and fail on any network call.
+  - "Forgot password" doesn't wait for the email, so response time doesn't reveal whether an account exists.
+- Still to do in later phases:
+  - The CLI `create-it` / `create-admin` still set a password (operator bootstrap) until Phase 5.
+  - Reminder recipients are still all admin and HR users until Phase 4's teams.
+- Tests: 76 API (12 in `tests/security.test.ts`) and 6 DB. Two mutations were checked to make sure tests fail: the replay check and server-side logout.
 
 ---
 

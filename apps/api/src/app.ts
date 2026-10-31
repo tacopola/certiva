@@ -2,6 +2,7 @@ import express from "express";
 import cookieParser from "cookie-parser";
 import { authenticate } from "./middleware/auth.middleware";
 import { errorHandler, notFoundHandler } from "./middleware/error.middleware";
+import { sameOriginOnly } from "./middleware/origin.middleware";
 import { resolveTenant, tenantTransaction } from "./middleware/tenant.middleware";
 import authRoutes from "./modules/auth/auth.routes";
 import userRoutes from "./modules/users/user.routes";
@@ -15,6 +16,7 @@ import procurementRoutes from "./modules/procurement/procurement.routes";
 import complianceRoutes from "./modules/compliance/compliance.routes";
 import notificationRoutes from "./modules/notifications/notification.routes";
 import auditRoutes from "./modules/audit/audit.routes";
+import settingsRoutes from "./modules/settings/settings.routes";
 
 export function createApp() {
   const app = express();
@@ -35,7 +37,7 @@ export function createApp() {
     res.json({ ok: true });
   });
   // Everything below runs as the host's tenant, in one RLS-scoped transaction
-  api.use(resolveTenant, tenantTransaction);
+  api.use(sameOriginOnly, resolveTenant, tenantTransaction);
   api.use("/auth", authRoutes);
   // Everything below needs a logged-in user
   api.use(authenticate);
@@ -50,6 +52,7 @@ export function createApp() {
   api.use("/compliance", complianceRoutes);
   api.use("/notifications", notificationRoutes);
   api.use("/audit-logs", auditRoutes);
+  api.use("/settings", settingsRoutes);
 
   // The frontend is served by nginx, not here
   app.use("/api", api);

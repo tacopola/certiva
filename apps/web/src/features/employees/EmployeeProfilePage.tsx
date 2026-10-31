@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link, useParams } from "react-router";
 import { Printer } from "lucide-react";
 import { LoadError, TableSkeleton } from "@/components/shared/PageSkeletons";
@@ -16,9 +17,34 @@ import {
   employeeCertificateFileUrl,
   useEmployeeCertificatesFor,
 } from "@/features/employee-certificates/api";
-import { useEmployee, workPassLabel } from "./api";
+import { errorMessage } from "@/lib/api";
+import { revealNric, useEmployee, workPassLabel } from "./api";
 
 const TYPE_LABELS = { office_staff: "Office staff", worker: "Worker" } as const;
+
+// Masked by default. Showing the full value is recorded in the audit log
+function NricFin({ employeeId, masked }: { employeeId: number; masked: string | null }) {
+  const [full, setFull] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  if (!masked) return <>—</>;
+  return (
+    <span className="inline-flex items-center gap-2">
+      <span className="font-mono">{full ?? masked}</span>
+      <button
+        type="button"
+        className="text-xs font-semibold text-primary hover:underline print:hidden"
+        onClick={() =>
+          full
+            ? setFull(null)
+            : revealNric(employeeId).then((r) => setFull(r.nricFin), (err) => setError(errorMessage(err)))
+        }
+      >
+        {full ? "Hide" : "Reveal"}
+      </button>
+      {error && <span className="text-xs text-destructive">{error}</span>}
+    </span>
+  );
+}
 
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
@@ -89,7 +115,9 @@ export function EmployeeProfilePage() {
           </CardHeader>
           <CardContent className="grid grid-cols-2 gap-4">
             <Field label="Type">{workPassLabel(e.workPassType)}</Field>
-            <Field label="NRIC/FIN">{e.nricFin ?? "—"}</Field>
+            <Field label="NRIC/FIN">
+              <NricFin employeeId={e.id} masked={e.nricFin} />
+            </Field>
             <Field label="NRIC/FIN expiry">{e.finExpiry ?? "—"}</Field>
             <Field label="Work permit no.">{e.workPassNumber ?? "—"}</Field>
             <Field label="Work permit expiry">{e.workPassExpiry ?? "—"}</Field>

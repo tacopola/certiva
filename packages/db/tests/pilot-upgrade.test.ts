@@ -10,6 +10,8 @@ import { migrate } from "drizzle-orm/node-postgres/migrator";
 import pg from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { connect } from "../src/client";
+import { fieldCipher, nricContext, totpContext } from "../src/crypto";
+import { runDataSteps } from "../src/data-steps";
 
 const ownerUrl = process.env.TEST_OWNER_DATABASE_URL;
 const MIGRATIONS = path.resolve(import.meta.dirname, "../migrations");
@@ -34,11 +36,27 @@ const TABLES = [
   "audit_log",
 ];
 
+// The pilot app encrypted TOTP secrets with a key derived from its JWT_SECRET
+const LEGACY_JWT_SECRET = "pilot-jwt-secret";
+const TOTP_SECRET = "JBSWY3DPEHPK3PXP";
+function legacyEncrypt(base32: string) {
+  const key = crypto.createHash("sha256").update(`${LEGACY_JWT_SECRET}:totp`).digest();
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv("aes-256-gcm", key, iv);
+  const data = Buffer.concat([cipher.update(base32, "utf8"), cipher.final()]);
+  return [iv, cipher.getAuthTag(), data].map((b) => b.toString("base64")).join(".");
+}
+const KEYS = {
+  MFA_ENCRYPTION_KEY: Buffer.alloc(32, 7).toString("base64"),
+  PII_ENCRYPTION_KEY: Buffer.alloc(32, 8).toString("base64"),
+  LEGACY_JWT_SECRET,
+};
+
 // Rows shaped like the pilot's, using only columns that exist at migration 0014
 const PILOT_DATA = `
   insert into users (name, email, password_hash, role, totp_secret, totp_enabled)
     values ('Ada', 'ada@pilot.test', 'hash', 'admin', null, false),
-           ('Ivan', 'ivan@pilot.test', 'hash', 'it', 'enc', true);
+           ('Ivan', 'ivan@pilot.test', 'hash', 'it', '${legacyEncrypt(TOTP_SECRET)}', true);
   insert into projects (code, name) values ('P1', 'Site one'), ('P2', 'Site two');
   insert into employees (name, employee_type, work_pass_type, nric_fin, work_pass_expiry, passport_expiry)
     values ('Raj', 'worker', 'work_permit', 'G1234567X', '2026-01-01', '2027-01-01'),
@@ -113,6 +131,11 @@ describe.skipIf(!ownerUrl)("pilot upgrade", () => {
       expect(Object.values(before).every((n) => n > 0)).toBe(true);
 
       await migrate(db, { migrationsFolder: MIGRATIONS });
+      // Without the keys the data steps refuse rather than guess
+      await expect(runDataSteps(db, {})).rejects.toThrow(/PII_ENCRYPTION_KEY must be set/);
+      expect(await runDataSteps(db, KEYS)).toEqual({ nricEncrypted: 2, totpReencrypted: 1 });
+      // Idempotent
+      expect(await runDataSteps(db, KEYS)).toEqual({ nricEncrypted: 0, totpReencrypted: 0 });
 
       expect(await counts()).toEqual(before);
       const tenants = await pool.query("select id, subdomain, status from tenants");
@@ -123,9 +146,18 @@ describe.skipIf(!ownerUrl)("pilot upgrade", () => {
         );
         expect(rows[0].n, t).toBe(0);
       }
-      // Pilot values survive as they were
-      const raj = await pool.query("select nric_fin, work_pass_expiry from employees where id = 1");
-      expect(raj.rows[0]).toMatchObject({ nric_fin: "G1234567X" });
+      // NRIC/FIN: encrypted, plaintext gone, same value when decrypted
+      const raj = await pool.query("select nric_fin, nric_fin_enc from employees where id = 1");
+      expect(raj.rows[0].nric_fin).toBeNull();
+      expect(fieldCipher(KEYS.PII_ENCRYPTION_KEY).decrypt(raj.rows[0].nric_fin_enc, nricContext(1))).toBe(
+        "G1234567X"
+      );
+      // TOTP: re-encrypted with the new key, same secret (the authenticator app keeps working)
+      const ivan = await pool.query("select totp_secret, status from users where email = 'ivan@pilot.test'");
+      expect(ivan.rows[0].status).toBe("active");
+      expect(fieldCipher(KEYS.MFA_ENCRYPTION_KEY).decrypt(ivan.rows[0].totp_secret, totpContext(1))).toBe(
+        TOTP_SECRET
+      );
 
       // Deleting a site only clears the reference, never tenant_id
       await pool.query("delete from projects where id = 1");

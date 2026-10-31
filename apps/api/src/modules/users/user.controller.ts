@@ -1,7 +1,8 @@
 import type { Request, Response } from "express";
 import { idParamsSchema } from "../../lib/validation";
 import { actorFrom } from "../../middleware/auth.middleware";
-import { createUserSchema, resetPasswordSchema, updateUserSchema } from "./user.schema";
+import { requestContext } from "../../middleware/tenant.middleware";
+import { createUserSchema, updateUserSchema } from "./user.schema";
 import * as userService from "./user.service";
 
 export async function list(_req: Request, res: Response) {
@@ -10,7 +11,7 @@ export async function list(_req: Request, res: Response) {
 
 export async function create(req: Request, res: Response) {
   const input = createUserSchema.parse(req.body);
-  res.status(201).json(await userService.create(actorFrom(req), input));
+  res.status(201).json(await userService.create(actorFrom(req), input, requestContext(req)));
 }
 
 export async function update(req: Request, res: Response) {
@@ -29,11 +30,14 @@ export async function deactivate(req: Request, res: Response) {
   res.json(await userService.setActive(actorFrom(req), id, false));
 }
 
-export async function resetPassword(req: Request, res: Response) {
+export async function resendInvite(req: Request, res: Response) {
   const { id } = idParamsSchema.parse(req.params);
-  const { password } = resetPasswordSchema.parse(req.body);
-  await userService.resetPassword(actorFrom(req), id, password);
-  res.status(204).end();
+  res.json(await userService.resendInvite(actorFrom(req), id, requestContext(req)));
+}
+
+export async function sendPasswordReset(req: Request, res: Response) {
+  const { id } = idParamsSchema.parse(req.params);
+  res.json(await userService.sendPasswordReset(actorFrom(req), id, requestContext(req)));
 }
 
 export async function resetTwoFactor(req: Request, res: Response) {

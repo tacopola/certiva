@@ -14,7 +14,7 @@ describe.skipIf(!enabled)("tenant isolation", async () => {
   const schema = await import("@certiva/db/schema");
   const { ensureTenant, onTenant, tenantBySubdomain } = await import("./helpers");
   const userRepository = await import("../src/modules/users/user.repository");
-  const { hashPassword } = await import("../src/modules/users/user.service");
+  const { hashPassword } = await import("../src/lib/passwords");
   const { runExpiryNotificationScan } =
     await import("../src/modules/notifications/notification.service");
   const { tenantUrl } = await import("../src/lib/tenant-host");
@@ -74,7 +74,7 @@ describe.skipIf(!enabled)("tenant isolation", async () => {
     const it = request.agent(app);
     const step = await it.post("/api/auth/it-login").send({ email: itEmail, password }).expect(200);
     const code = new TOTP({ secret: Secret.fromBase32(step.body.secret) }).generate();
-    await it.post("/api/auth/it-login/verify").send({ code }).expect(200);
+    await it.post("/api/auth/mfa/verify").send({ code }).expect(200);
 
     const certTypeId = (
       await admin
@@ -237,8 +237,8 @@ describe.skipIf(!enabled)("tenant isolation", async () => {
       `Worker ${b.marker}`
     );
     await b.admin.get(`/api/employee-certificates/${b.certId}/file`).expect(200);
-    const users = (await b.it.get("/api/users").expect(200)).body as { id: number; active: boolean }[];
-    expect(users.find((u) => u.id === b.userIds[0])?.active).toBe(true);
+    const users = (await b.it.get("/api/users").expect(200)).body as { id: number; status: string }[];
+    expect(users.find((u) => u.id === b.userIds[0])?.status).toBe("active");
   });
 
   it("records can't reference the other tenant's rows", async () => {
@@ -290,7 +290,7 @@ describe.skipIf(!enabled)("tenant isolation", async () => {
       .expect(200);
     const twoFactorCookie = String(step.headers["set-cookie"]).split(";")[0];
     await request(b.app)
-      .post("/api/auth/it-login/verify")
+      .post("/api/auth/mfa/verify")
       .set("Cookie", twoFactorCookie)
       .send({ code: "123456" })
       .expect(401);
@@ -312,7 +312,7 @@ describe.skipIf(!enabled)("tenant isolation", async () => {
     // database, not the service, so the request's transaction aborts: still a clean 409
     const dup = await a.it
       .post("/api/users")
-      .send({ name: "Dup", email: sharedEmail.toUpperCase(), role: "hr", password });
+      .send({ name: "Dup", email: sharedEmail.toUpperCase(), role: "hr" });
     expect(dup.status).toBe(409);
     await a.it.get("/api/users").expect(200);
   });

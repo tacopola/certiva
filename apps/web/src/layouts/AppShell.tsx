@@ -1,5 +1,5 @@
-import { NavLink, useLocation, useNavigate } from "react-router";
-import { LogOut, type LucideIcon } from "lucide-react";
+import { Link, NavLink, useLocation, useNavigate } from "react-router";
+import { LogOut, ShieldCheck, type LucideIcon } from "lucide-react";
 import { Avatar, AvatarFallback } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
@@ -106,6 +106,17 @@ export function AppShell({
               {roleLabels[user.role]}
             </p>
           </div>
+          <Button
+            asChild
+            variant="ghost"
+            size="icon"
+            className="h-8 w-8 shrink-0 text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-accent-foreground"
+            title="Account security"
+          >
+            <Link to={user.role === "it" ? "/it/account" : "/account"} aria-label="Account security">
+              <ShieldCheck className="h-4 w-4" />
+            </Link>
+          </Button>
           <form onSubmit={handleLogout}>
             <Button
               type="submit"

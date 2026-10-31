@@ -1,6 +1,11 @@
 import "dotenv/config";
 import { z } from "zod";
 
+const aes256Key = (name: string) =>
+  z
+    .string({ error: `${name} must be set` })
+    .refine((v) => Buffer.from(v, "base64").length === 32, `${name} must be 32 bytes, base64`);
+
 // Check all env vars at startup so a bad config fails right away
 const envSchema = z.object({
   NODE_ENV: z.enum(["development", "production", "test"]).default("development"),
@@ -8,8 +13,9 @@ const envSchema = z.object({
 
   DATABASE_URL: z.string().min(1, "DATABASE_URL must be set"),
 
-  JWT_SECRET: z.string().min(1, "JWT_SECRET must be set"),
-  JWT_EXPIRES_IN: z.string().default("7d"),
+  // 32 random bytes, base64 (openssl rand -base64 32). Separate keys, never derived from each other
+  MFA_ENCRYPTION_KEY: aes256Key("MFA_ENCRYPTION_KEY"),
+  PII_ENCRYPTION_KEY: aes256Key("PII_ENCRYPTION_KEY"),
   // Cookies are secure unless set to "false" (local http)
   COOKIE_SECURE: z
     .string()
@@ -33,6 +39,10 @@ const parsed = envSchema.safeParse(process.env);
 if (!parsed.success) {
   const problems = parsed.error.issues.map((i) => `  ${i.path.join(".")}: ${i.message}`).join("\n");
   throw new Error(`Invalid environment configuration:\n${problems}`);
+}
+
+if (parsed.data.MFA_ENCRYPTION_KEY === parsed.data.PII_ENCRYPTION_KEY) {
+  throw new Error("Invalid environment configuration:\n  MFA_ENCRYPTION_KEY and PII_ENCRYPTION_KEY must differ");
 }
 
 export const env = parsed.data;

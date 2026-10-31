@@ -4,6 +4,9 @@ import { DepartmentLayout } from "@/layouts/DepartmentLayout";
 import { ItLayout } from "@/layouts/ItLayout";
 import { RequireDepartment } from "@/features/auth/components/RequireDepartment";
 import { LoginPage } from "@/features/auth/LoginPage";
+import { ForgotPasswordPage } from "@/features/auth/ForgotPasswordPage";
+import { SetPasswordPage } from "@/features/auth/SetPasswordPage";
+import { AccountSecurityPage } from "@/features/auth/AccountSecurityPage";
 import { OverviewPage } from "@/features/compliance/OverviewPage";
 import { RenewalsPage } from "@/features/compliance/RenewalsPage";
 import { CalendarPage } from "@/features/calendar/CalendarPage";
@@ -68,11 +71,16 @@ export function AppRoutes() {
     <Routes>
       <Route path="/login" element={<LoginPage />} />
       <Route path="/it/login" element={<LoginPage portal="it" />} />
+      {/* Emailed links and "forgot password": no session needed */}
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="/reset-password" element={<SetPasswordPage mode="reset" />} />
+      <Route path="/accept-invite" element={<SetPasswordPage mode="invite" />} />
 
       <Route element={<AppLayout />}>
         <Route index element={<OverviewPage />} />
         <Route path="/calendar" element={<CalendarPage />} />
         <Route path="/reminders" element={<ReminderLogPage />} />
+        <Route path="/account" element={<AccountSecurityPage />} />
 
         <Route
           path="/hr"
@@ -172,6 +180,7 @@ export function AppRoutes() {
         <Route index element={<ItOverviewPage />} />
         <Route path="users" element={<UsersPage />} />
         <Route path="audit-log" element={<AuditLogPage />} />
+        <Route path="account" element={<AccountSecurityPage />} />
       </Route>
 
       {Object.entries(LEGACY_REDIRECTS).map(([from, to]) => (

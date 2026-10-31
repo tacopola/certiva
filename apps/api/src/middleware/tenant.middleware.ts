@@ -34,6 +34,11 @@ export function currentTenant(req: Request): Tenant {
   return req.tenant;
 }
 
+// Tenant, IP and browser of the request, for services that email links or record sessions
+export function requestContext(req: Request) {
+  return { tenant: currentTenant(req), ip: req.ip, userAgent: req.get("user-agent") };
+}
+
 // Runs the rest of the request in one transaction where RLS only sees this
 // tenant. The response is held until the transaction commits, so the browser's
 // next request always sees what this one wrote

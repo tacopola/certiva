@@ -1,15 +1,8 @@
 import type { NextFunction, Request, Response } from "express";
 import { DEPARTMENT_ROLES, type Department } from "../lib/departments";
 import { ForbiddenError, UnauthorizedError } from "../lib/errors";
-import {
-  SESSION_COOKIE,
-  verifySessionToken,
-  type Actor,
-  type Role,
-  type SessionUser,
-} from "../lib/session";
-import * as userRepository from "../modules/users/user.repository";
-import { currentTenant } from "./tenant.middleware";
+import { SESSION_COOKIE, type Actor, type Role, type SessionUser } from "../lib/session";
+import * as authService from "../modules/auth/auth.service";
 
 declare global {
   // eslint-disable-next-line @typescript-eslint/no-namespace
@@ -21,14 +14,12 @@ declare global {
   }
 }
 
-// Checks the session cookie, which must belong to this host's tenant.
-// The role is read from the DB so changes apply right away
+// Checks the session cookie against the sessions table (RLS: this tenant's only).
+// The account is read fresh, so suspension and role changes apply right away
 export async function authenticate(req: Request, _res: Response, next: NextFunction) {
-  const session = verifySessionToken(req.cookies?.[SESSION_COOKIE], currentTenant(req).id);
-  if (!session) throw new UnauthorizedError();
-  const user = await userRepository.findById(session.id);
-  if (!user || !user.active) throw new UnauthorizedError();
-  req.user = { id: user.id, email: user.email, role: user.role };
+  const user = await authService.sessionUser(req.cookies?.[SESSION_COOKIE]);
+  if (!user) throw new UnauthorizedError();
+  req.user = user;
   next();
 }
 

@@ -31,6 +31,28 @@ export function LoginPage({ portal = "staff" }: { portal?: "staff" | "it" }) {
   const copy = COPY[portal];
 
   return (
+    <AuthLayout portal={portal}>
+      <LoginForm portal={portal} />
+      <Link
+        to={copy.switchLink.to}
+        className="block text-xs font-medium text-muted-foreground hover:text-foreground"
+      >
+        {copy.switchLink.label}
+      </Link>
+    </AuthLayout>
+  );
+}
+
+// Brand panel + form panel, shared by sign-in, forgot / reset password and invites
+export function AuthLayout({
+  portal = "staff",
+  children,
+}: {
+  portal?: "staff" | "it";
+  children: React.ReactNode;
+}) {
+  const copy = COPY[portal];
+  return (
     <div className="grid min-h-screen grid-cols-1 lg:grid-cols-5">
       {/* Brand panel */}
       <div
@@ -78,13 +100,7 @@ export function LoginPage({ portal = "staff" }: { portal?: "staff" | "it" }) {
               className="h-9 w-auto"
             />
           </div>
-          <LoginForm portal={portal} />
-          <Link
-            to={copy.switchLink.to}
-            className="block text-xs font-medium text-muted-foreground hover:text-foreground"
-          >
-            {copy.switchLink.label}
-          </Link>
+          {children}
         </div>
       </div>
     </div>

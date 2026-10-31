@@ -1,12 +1,18 @@
-import { env } from "../../config/env";
+import { env, isProduction } from "../../config/env";
 
-// Uses Resend's HTTPS API because many hosts block SMTP ports
+// Uses Resend's HTTPS API because many hosts block SMTP ports.
+// Without RESEND_API_KEY (local development) the email is printed instead
 export async function sendEmail(params: {
   to: string;
   subject: string;
   text: string;
   html: string;
 }) {
+  if (!env.RESEND_API_KEY) {
+    if (isProduction) throw new Error("RESEND_API_KEY is not set");
+    console.log(`[email] Not sent (no RESEND_API_KEY). To: ${params.to}\n  ${params.subject}\n  ${params.text}`);
+    return;
+  }
   const res = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: {

@@ -1,5 +1,6 @@
 import { pool, withTenant } from "@certiva/db";
 import * as tenantRepository from "../src/modules/tenants/tenant.repository";
+import * as authRepository from "../src/modules/auth/auth.repository";
 import * as userRepository from "../src/modules/users/user.repository";
 
 async function main() {
@@ -17,7 +18,9 @@ async function main() {
   const done = await withTenant(tenant.id, async () => {
     const user = await userRepository.findByEmail(email);
     if (!user) return false;
-    await userRepository.update(user.id, { totpSecret: null, totpEnabled: false });
+    await userRepository.update(user.id, { totpSecret: null, totpEnabled: false, mfaLastStep: null });
+    await authRepository.replaceRecoveryCodes(user.id, []);
+    await authRepository.deleteUserSessions(user.id);
     return true;
   });
   if (!done) {

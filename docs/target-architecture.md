@@ -169,6 +169,7 @@ The auth module has a provider-neutral core: identity lookup, session issuing an
 - Enrolment: show a QR code (`otpauth://` URI, issuer = "Certiva – <tenant name>") and the base32 secret, then confirm with a valid code.
 - Replay protection: store the last accepted time step and reject the same or an earlier step.
 - Secrets are encrypted at rest with AES-256-GCM under `MFA_ENCRYPTION_KEY`. It is a dedicated key from the secret manager, never derived from another secret. Ciphertext carries a key ID so keys can be rotated.
+- `@certiva/db/crypto` does the encryption for both TOTP secrets and NRIC/FIN, binding `purpose:tenant_id` as associated data, so a value copied to another row, tenant or column won't decrypt.
 - Recovery codes: 10 codes, each about 50 bits of randomness, shown once and stored hashed. Each code works once. They can be regenerated, which voids the old set.
 - Policy:
   - Service admins: always required.
@@ -179,7 +180,8 @@ The auth module has a provider-neutral core: identity lookup, session issuing an
 ### 5.6 Sessions, cookies, CSRF
 - `sessions` table: `id_hash`, `tenant_id`, `user_id`, `mfa_verified_at`, `created_at`, `last_seen_at`, `expires_at`, `ip`, `user_agent`, `revoked_at`. The cookie holds 32 random bytes; the database stores only their hash.
 - Timeouts: 12 hours idle, 7 days absolute (confirmed).
-- Cookie `__Host-certiva_session`: `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`, no `Domain`. Each cookie therefore stays on its own tenant host.
+- Cookie `__Host-certiva_session`: `Secure`, `HttpOnly`, `SameSite=Lax`, `Path=/`, no `Domain`. Each cookie therefore stays on its own tenant host. Browsers only accept `__Host-` over HTTPS, so local http development (`COOKIE_SECURE=false`) uses `certiva_session`, still host-only.
+- After the password, an account with MFA gets a pending session: the same table with `mfa_pending`, 5 minutes and at most 5 wrong codes. It reaches only the MFA endpoints.
 - Sessions are revoked on:
   - password reset or change: all of the user's sessions
   - role change: all of the user's sessions
@@ -432,6 +434,7 @@ Supporting tables:
 
 ### 13.1 NRIC/FIN protection
 - **Storage.** `employees.nric_fin_enc` holds AES-256-GCM ciphertext under `PII_ENCRYPTION_KEY`. This is a dedicated key, separate from `MFA_ENCRYPTION_KEY`. The format is `v1:<key_id>:<iv>:<tag>:<ciphertext>`, so keys can rotate. The tenant ID is bound in as associated data, so a ciphertext copied into another tenant's row fails to decrypt. No plaintext column exists.
+- **Validation.** Format, plus the checksum for S/T/F/G. M-series FINs (2022+) are checked for format only.
 - **Display.** Masked by default to the last 3 digits and the checksum letter (`*****567D`), as PDPC guidance accepts. The full value is shown only on an explicit "Reveal" action by a holder of `employees.read_sensitive` (Tenant admin and User; never Viewer). Each reveal writes the audit event `employee.nric_revealed`.
 - **API.** List and detail responses carry only the masked value. Reveal is a separate endpoint. Imports and forms accept plaintext at the boundary, validate the NRIC/FIN format and checksum, and encrypt it before writing.
 - **Exports and emails.** Excel exports show the masked value only. Emails, logs and audit `changes` never contain it.
