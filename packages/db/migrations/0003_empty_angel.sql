@@ -1,0 +1,1 @@
+ALTER TABLE "employee_certifications" ADD COLUMN "custom_validity_months" integer;

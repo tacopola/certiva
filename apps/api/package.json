@@ -1,0 +1,48 @@
+{
+  "name": "@certiva/api",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "tsx watch src/server.ts",
+    "start": "NODE_ENV=production tsx src/server.ts",
+    "typecheck": "tsc -p .",
+    "lint": "eslint .",
+    "test": "vitest run",
+    "db:seed": "tsx scripts/seed.ts",
+    "create-admin": "tsx scripts/create-user.ts admin",
+    "check-expiry": "tsx scripts/check-expiry.ts",
+    "create-it": "tsx scripts/create-user.ts it",
+    "reset-2fa": "tsx scripts/reset-2fa.ts"
+  },
+  "dependencies": {
+    "@certiva/db": "workspace:*",
+    "bcryptjs": "^3.0.3",
+    "cookie-parser": "^1.4.7",
+    "dotenv": "^17.4.2",
+    "express": "^5.2.1",
+    "jsonwebtoken": "^9.0.3",
+    "multer": "^2.4.0",
+    "node-cron": "^4.6.0",
+    "otpauth": "^9.5.2",
+    "qrcode": "^1.5.4",
+    "tsx": "^4.23.13",
+    "zod": "^4.5.4"
+  },
+  "devDependencies": {
+    "@eslint/js": "^9.39.5",
+    "@types/cookie-parser": "^1.4.10",
+    "@types/express": "^5.0.6",
+    "@types/jsonwebtoken": "^9.0.10",
+    "@types/multer": "^2.3.0",
+    "@types/node": "^20",
+    "@types/qrcode": "^1.5.6",
+    "@types/supertest": "^7.2.1",
+    "eslint": "^9",
+    "globals": "^17.13.0",
+    "supertest": "^7.3.1",
+    "typescript": "^5",
+    "typescript-eslint": "^8.71.0",
+    "vitest": "^4.1.11"
+  }
+}

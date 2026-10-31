@@ -1,0 +1,21 @@
+{
+  "name": "certiva",
+  "private": true,
+  "packageManager": "pnpm@10.34.9",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "turbo run dev",
+    "build": "turbo run build",
+    "typecheck": "turbo run typecheck",
+    "lint": "turbo run lint",
+    "test": "turbo run test",
+    "db:generate": "pnpm --filter @certiva/db generate",
+    "db:migrate": "pnpm --filter @certiva/db migrate",
+    "db:seed": "pnpm --filter @certiva/api db:seed"
+  },
+  "devDependencies": {
+    "turbo": "^2"
+  }
+}

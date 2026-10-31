@@ -1,0 +1,1 @@
+ALTER TYPE "public"."work_pass_type" ADD VALUE 'local';

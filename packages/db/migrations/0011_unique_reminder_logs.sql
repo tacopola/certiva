@@ -1,0 +1,5 @@
+-- Remove any duplicate rows (possible before this constraint existed) so it can be added.
+DELETE FROM "company_notification_log" a USING "company_notification_log" b WHERE a."id" > b."id" AND a."company_cert_id" = b."company_cert_id" AND a."notification_type" = b."notification_type";--> statement-breakpoint
+DELETE FROM "notification_log" a USING "notification_log" b WHERE a."id" > b."id" AND a."employee_cert_id" = b."employee_cert_id" AND a."notification_type" = b."notification_type";--> statement-breakpoint
+ALTER TABLE "company_notification_log" ADD CONSTRAINT "company_notification_log_company_cert_id_notification_type_unique" UNIQUE("company_cert_id","notification_type");--> statement-breakpoint
+ALTER TABLE "notification_log" ADD CONSTRAINT "notification_log_employee_cert_id_notification_type_unique" UNIQUE("employee_cert_id","notification_type");

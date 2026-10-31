@@ -1,0 +1,1 @@
+ALTER TABLE "employee_certifications" DROP COLUMN IF EXISTS "file_url";
