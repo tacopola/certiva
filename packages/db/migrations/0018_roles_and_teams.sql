@@ -56,7 +56,7 @@ INSERT INTO "user_roles" ("tenant_id", "user_id", "role_id")
 SELECT u.tenant_id, u.id, r.id
 FROM "users" u
 JOIN "roles" r ON r.tenant_id = u.tenant_id
-  AND r.key = CASE u.role WHEN 'it' THEN 'tenant_admin' ELSE 'user' END;--> statement-breakpoint
+  AND r.key = CASE u.role::text WHEN 'it' THEN 'tenant_admin' ELSE 'user' END;--> statement-breakpoint
 -- The pilot's departments become teams, which route reminders
 INSERT INTO "teams" ("tenant_id", "name")
 SELECT t.id, n.name FROM "tenants" t CROSS JOIN (VALUES ('HR'), ('Administrative')) AS n(name);--> statement-breakpoint
@@ -64,7 +64,7 @@ INSERT INTO "team_members" ("tenant_id", "team_id", "user_id")
 SELECT u.tenant_id, tm.id, u.id
 FROM "users" u
 JOIN "teams" tm ON tm.tenant_id = u.tenant_id
-  AND tm.name = CASE u.role WHEN 'hr' THEN 'HR' WHEN 'admin' THEN 'Administrative' END;--> statement-breakpoint
+  AND tm.name = CASE u.role::text WHEN 'hr' THEN 'HR' WHEN 'admin' THEN 'Administrative' END;--> statement-breakpoint
 -- HR gets employee items; Administrative gets company certificates and equipment
 INSERT INTO "tenant_settings" ("tenant_id", "employee_team_id", "company_team_id")
 SELECT t.id,
