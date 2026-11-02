@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { api } from "@/lib/api";
+import { api } from "@certiva/ui/api";
 
 export type ProcurementCategory = "architectural" | "structural" | "mechanical" | "electrical";
 export type ProcurementStatus = "requested" | "approved" | "ordered" | "delivered" | "cancelled";

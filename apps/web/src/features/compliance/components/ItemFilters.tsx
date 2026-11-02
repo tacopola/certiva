@@ -1,11 +1,11 @@
-import { Input } from "@/components/ui/input";
+import { Input } from "@certiva/ui/input";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select";
+} from "@certiva/ui/select";
 import type { ComplianceItem, ComplianceKind } from "../api";
 import { KIND_LABELS } from "../labels";
 

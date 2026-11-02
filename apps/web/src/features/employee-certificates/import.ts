@@ -1,4 +1,4 @@
-import { api } from "@/lib/api";
+import { api } from "@certiva/ui/api";
 import type { ImportColumn } from "@/lib/spreadsheetImport";
 
 export const CERTIFICATE_IMPORT_COLUMNS: ImportColumn[] = [

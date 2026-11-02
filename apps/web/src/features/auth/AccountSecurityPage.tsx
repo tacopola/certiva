@@ -2,12 +2,12 @@ import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
 import { PageHeader } from "@/components/shared/PageHeader";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { errorMessage } from "@/lib/api";
+import { Badge } from "@certiva/ui/badge";
+import { Button } from "@certiva/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@certiva/ui/card";
+import { Input } from "@certiva/ui/input";
+import { Label } from "@certiva/ui/label";
+import { errorMessage } from "@certiva/ui/api";
 import {
   disableMfa,
   enableMfa,

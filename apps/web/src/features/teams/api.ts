@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { api } from "@/lib/api";
+import { api } from "@certiva/ui/api";
 
 // Teams only decide who gets reminders; roles decide what people can do
 export interface Team {

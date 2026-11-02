@@ -4,15 +4,15 @@ import { ChevronLeft, ChevronRight } from "lucide-react";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { LoadError, TableSkeleton } from "@/components/shared/PageSkeletons";
 import { statusLabel } from "@/components/shared/StatusBadge";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Button } from "@certiva/ui/button";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@certiva/ui/card";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select";
+} from "@certiva/ui/select";
 import { can, useSessionUser } from "@/features/auth/api";
 import { useComplianceItems, type ComplianceItem } from "@/features/compliance/api";
 import { KIND_LABELS, pageFor } from "@/features/compliance/labels";

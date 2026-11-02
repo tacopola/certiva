@@ -1,10 +1,10 @@
 import { useMemo, useState } from "react";
 import { StatusBadge, statusLabel } from "@/components/shared/StatusBadge";
 import { ComplianceBar } from "@/components/shared/ComplianceBar";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@certiva/ui/card";
+import { Button } from "@certiva/ui/button";
+import { Input } from "@certiva/ui/input";
+import { Label } from "@certiva/ui/label";
 import {
   Table,
   TableBody,
@@ -12,14 +12,14 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@/components/ui/table";
+} from "@certiva/ui/table";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select";
+} from "@certiva/ui/select";
 import { DownloadButton } from "@/components/shared/DownloadButton";
 import { SelectAllHead, SelectRowCell } from "@/components/shared/SelectionCells";
 import { downloadReport, sheet, yesNo } from "@/lib/report";

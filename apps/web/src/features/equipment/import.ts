@@ -1,4 +1,4 @@
-import { api } from "@/lib/api";
+import { api } from "@certiva/ui/api";
 import { choice, type ImportColumn } from "@/lib/spreadsheetImport";
 import { CATEGORY_LABELS } from "./api";
 

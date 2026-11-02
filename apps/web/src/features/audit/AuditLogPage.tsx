@@ -4,16 +4,16 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { downloadReport, sheet } from "@/lib/report";
 import { useRowSelection } from "@/lib/useRowSelection";
 import { LoadError, TableSkeleton } from "@/components/shared/PageSkeletons";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
+import { Button } from "@certiva/ui/button";
+import { Card, CardContent, CardHeader, CardTitle } from "@certiva/ui/card";
+import { Input } from "@certiva/ui/input";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select";
+} from "@certiva/ui/select";
 import { formatDateTime } from "@/lib/format";
 import { fetchAllAuditEntries, useAuditLog } from "./api";
 import { AuditTable } from "./components/AuditTable";

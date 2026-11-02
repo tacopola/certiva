@@ -39,32 +39,37 @@ export function requestContext(req: Request) {
   return { tenant: currentTenant(req), ip: req.ip, userAgent: req.get("user-agent") };
 }
 
-// Runs the rest of the request in one transaction where RLS only sees this
-// tenant. The response is held until the transaction commits, so the browser's
-// next request always sees what this one wrote
-export function tenantTransaction(req: Request, res: Response, next: NextFunction) {
-  const end = res.end.bind(res) as (...args: unknown[]) => Response;
-  let endArgs: unknown[] = [];
-  let responded!: () => void;
-  const done = new Promise<void>((resolve) => (responded = resolve));
-  res.end = ((...args: unknown[]) => {
-    endArgs = args;
-    responded();
-    return res;
-  }) as Response["end"];
+// Runs the rest of the request inside run(). The response is held until the
+// transaction commits, so the browser's next request always sees what this one
+// wrote. Error responses commit too, so failed sign-ins and lockouts are kept
+export function heldTransaction(run: (req: Request, fn: () => Promise<void>) => Promise<void>) {
+  return (req: Request, res: Response, next: NextFunction) => {
+    const end = res.end.bind(res) as (...args: unknown[]) => Response;
+    let endArgs: unknown[] = [];
+    let responded!: () => void;
+    const done = new Promise<void>((resolve) => (responded = resolve));
+    res.end = ((...args: unknown[]) => {
+      endArgs = args;
+      responded();
+      return res;
+    }) as Response["end"];
 
-  withTenant(currentTenant(req).id, async () => {
-    next();
-    await done;
-  })
-    .then(() => end(...endArgs))
-    .catch((err) => {
-      // BEGIN or COMMIT failed: nothing was saved, so don't report success
-      console.error(`[tenant-tx] ${req.method} ${req.originalUrl}`, err);
-      res.end = end as Response["end"];
-      if (res.headersSent) return end();
-      res.removeHeader("Content-Length");
-      res.removeHeader("ETag");
-      res.status(500).json({ error: "Internal server error" });
-    });
+    run(req, async () => {
+      next();
+      await done;
+    })
+      .then(() => end(...endArgs))
+      .catch((err) => {
+        // BEGIN or COMMIT failed: nothing was saved, so don't report success
+        console.error(`[tx] ${req.method} ${req.originalUrl}`, err);
+        res.end = end as Response["end"];
+        if (res.headersSent) return end();
+        res.removeHeader("Content-Length");
+        res.removeHeader("ETag");
+        res.status(500).json({ error: "Internal server error" });
+      });
+  };
 }
+
+// Tenant hosts: one transaction where RLS only sees this tenant
+export const tenantTransaction = heldTransaction((req, fn) => withTenant(currentTenant(req).id, fn));

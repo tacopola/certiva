@@ -1,6 +1,6 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Express } from "express";
-import { connect, eq, platformDb } from "@certiva/db";
+import { connect, eq, platformDb, sql } from "@certiva/db";
 import { systemRoleRows } from "@certiva/db/roles";
 import { roles, tenants } from "@certiva/db/schema";
 import { env } from "../src/config/env";
@@ -39,6 +39,32 @@ export async function ensureTenant(
     await pool.end();
   }
   return tenantBySubdomain(subdomain);
+}
+
+// Deletes a test tenant and everything in it (owner connection, so no RLS)
+export async function purgeTenant(id: number) {
+  const { db, pool } = connect(process.env.TEST_OWNER_DATABASE_URL!);
+  try {
+    await db.transaction(async (tx) => {
+      for (const table of [
+        "audit_log",
+        "sessions",
+        "auth_tokens",
+        "mfa_recovery_codes",
+        "team_members",
+        "user_roles",
+        "tenant_settings",
+        "users",
+        "roles",
+        "teams",
+      ]) {
+        await tx.execute(sql`delete from ${sql.identifier(table)} where tenant_id = ${id}`);
+      }
+      await tx.delete(tenants).where(eq(tenants.id, id));
+    });
+  } finally {
+    await pool.end();
+  }
 }
 
 interface Layer {

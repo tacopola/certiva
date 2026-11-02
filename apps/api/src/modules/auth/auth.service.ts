@@ -1,6 +1,7 @@
 import crypto from "node:crypto";
 import { SYSTEM_ROLES, type RoleKey } from "@certiva/shared";
 import { BadRequestError, ConflictError, ForbiddenError, UnauthorizedError } from "../../lib/errors";
+import { isLocked, lockMinutesAfter } from "../../lib/lockout";
 import { checkPassword, hashPassword } from "../../lib/passwords";
 import {
   ABSOLUTE_TIMEOUT_MS,
@@ -28,10 +29,6 @@ export interface RequestContext {
 
 type UserRow = NonNullable<Awaited<ReturnType<typeof userRepository.findByIdWithSecret>>>;
 
-// Every 5 consecutive failures (password or MFA code) lock the account:
-// 15 minutes, doubling each time, at most 24 hours. A success resets the count
-const LOCK_AFTER = 5;
-const MAX_LOCK_MINUTES = 24 * 60;
 // Wrong codes allowed on one half-finished sign-in before the password is needed again
 const MAX_MFA_ATTEMPTS = 5;
 // Refreshing last_seen_at on every request would be a write per request
@@ -46,7 +43,7 @@ const INVALID_LOGIN = "Invalid email or password";
 const SIGN_IN_EXPIRED = "Your sign-in expired. Enter your password again.";
 const INVALID_CODE = "That code is not valid. Check your authenticator app.";
 const UNREADABLE_2FA =
-  "Your two-factor setup can no longer be read. Ask a tenant admin to reset your 2FA, or run: pnpm --filter @certiva/api reset-2fa -- <tenant> your-email";
+  "Your two-factor setup can no longer be read. Ask a tenant admin, or Certiva support, to reset your 2FA.";
 
 // The web app hides what you can't do with permissions (cosmetic; the API checks)
 export const publicUser = (u: { id: number; name: string; email: string; role: RoleKey }) => ({
@@ -72,10 +69,7 @@ function readSecret(user: UserRow, ctx: RequestContext): string | null {
 
 async function recordFailure(user: UserRow, ctx: RequestContext) {
   const failures = user.failedLoginCount + 1;
-  const lockMinutes =
-    failures % LOCK_AFTER === 0
-      ? Math.min(15 * 2 ** (failures / LOCK_AFTER - 1), MAX_LOCK_MINUTES)
-      : 0;
+  const lockMinutes = lockMinutesAfter(failures);
   await userRepository.update(user.id, {
     failedLoginCount: failures,
     ...(lockMinutes ? { lockedUntil: new Date(Date.now() + lockMinutes * 60_000) } : {}),
@@ -91,7 +85,6 @@ async function recordFailure(user: UserRow, ctx: RequestContext) {
   }
 }
 
-const isLocked = (user: UserRow) => Boolean(user.lockedUntil && user.lockedUntil > new Date());
 
 // Step 1: the password, the account and the lock
 async function verifyPassword({ email, password }: LoginInput, ctx: RequestContext) {

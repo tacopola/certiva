@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { TableCell, TableHead } from "@/components/ui/table";
+import { TableCell, TableHead } from "@certiva/ui/table";
 import type { RowSelection } from "@/lib/useRowSelection";
 
 function Checkbox({

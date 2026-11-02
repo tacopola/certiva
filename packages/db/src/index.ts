@@ -29,7 +29,7 @@ const tenantTx = new AsyncLocalStorage<Database>();
 export const db = new Proxy({} as Database, {
   get(_target, prop) {
     const tx = tenantTx.getStore();
-    if (!tx) throw new Error("No tenant context: run this inside withTenant()");
+    if (!tx) throw new Error("No tenant context: run this inside withTenant() or withPlatform()");
     const value = Reflect.get(tx, prop, tx);
     return typeof value === "function" ? value.bind(tx) : value;
   },
@@ -48,15 +48,12 @@ function oneQueryAtATime(client: pg.PoolClient): pg.PoolClient {
   return Object.assign(Object.create(client), { query });
 }
 
-// Runs fn in one transaction where RLS only sees this tenant's rows.
-// set_config(..., true) is transaction-local, so it can't leak to the next
-// user of the pooled connection
-export async function withTenant<T>(tenantId: number, fn: () => Promise<T>): Promise<T> {
-  const client = await app.pool.connect();
+async function inTransaction<T>(pool: pg.Pool, tenantId: number | null, fn: () => Promise<T>): Promise<T> {
+  const client = await pool.connect();
   let failed: Error | undefined;
   try {
     return await drizzle(oneQueryAtATime(client), { schema }).transaction(async (tx) => {
-      await tx.execute(sql`select set_config('app.tenant_id', ${String(tenantId)}, true)`);
+      if (tenantId !== null) await setTenantOn(tx as unknown as Database, tenantId);
       return tenantTx.run(tx as unknown as Database, fn);
     });
   } catch (err) {
@@ -66,4 +63,44 @@ export async function withTenant<T>(tenantId: number, fn: () => Promise<T>): Pro
     // After a failure, drop the connection rather than reuse it
     client.release(failed);
   }
+}
+
+// set_config(..., true) is transaction-local, so it can't leak to the next
+// user of the pooled connection
+const setTenantOn = (tx: Database, tenantId: number) =>
+  tx.execute(sql`select set_config('app.tenant_id', ${String(tenantId)}, true)`);
+
+// Runs fn in one transaction where RLS only sees this tenant's rows
+export function withTenant<T>(tenantId: number, fn: () => Promise<T>): Promise<T> {
+  return inTransaction(app.pool, tenantId, fn);
+}
+
+// The admin host's role, certiva_platform: platform tables, and tenant tables
+// under RLS. Connected on first use, so tenant-only processes don't need it
+let platform: ReturnType<typeof connect> | undefined;
+function platformConnection() {
+  if (!platform) {
+    if (!process.env.PLATFORM_DATABASE_URL) throw new Error("PLATFORM_DATABASE_URL must be set");
+    platform = connect(process.env.PLATFORM_DATABASE_URL);
+  }
+  return platform;
+}
+
+// A transaction as certiva_platform. `db` is this transaction; tenant tables show
+// no rows until setTenant(), or from the start when tenantId is given
+export function withPlatform<T>(fn: () => Promise<T>, tenantId?: number): Promise<T> {
+  return inTransaction(platformConnection().pool, tenantId ?? null, fn);
+}
+
+// Switches the current transaction to a tenant, e.g. right after creating it
+export async function setTenant(tenantId: number) {
+  const tx = tenantTx.getStore();
+  if (!tx) throw new Error("setTenant() needs a transaction (withPlatform)");
+  await setTenantOn(tx, tenantId);
+}
+
+// Closes every pool (scripts and tests)
+export async function closePools() {
+  await Promise.all([app.pool.end(), platform?.pool.end()]);
+  platform = undefined;
 }

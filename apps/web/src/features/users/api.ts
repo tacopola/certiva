@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { api } from "@/lib/api";
+import { api } from "@certiva/ui/api";
 import { SYSTEM_ROLES } from "@certiva/shared";
 import type { Role } from "@/features/auth/api";
 

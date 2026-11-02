@@ -1,7 +1,7 @@
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
+import { Button } from "@certiva/ui/button";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@certiva/ui/card";
+import { Input } from "@certiva/ui/input";
 import { useAction } from "@/lib/useAction";
 import { createTeam, deleteTeam, renameTeam, useTeams } from "./api";
 

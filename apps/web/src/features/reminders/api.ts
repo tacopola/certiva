@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { api } from "@/lib/api";
+import { api } from "@certiva/ui/api";
 import type { ComplianceKind } from "@/features/compliance/api";
 
 export type ReminderTier = "30_day" | "14_day" | "7_day" | "expired";

@@ -1,8 +1,8 @@
 import { Link, NavLink, useLocation, useNavigate } from "react-router";
 import { LogOut, ShieldCheck, type LucideIcon } from "lucide-react";
-import { Avatar, AvatarFallback } from "@/components/ui/avatar";
-import { Button } from "@/components/ui/button";
-import { Separator } from "@/components/ui/separator";
+import { Avatar, AvatarFallback } from "@certiva/ui/avatar";
+import { Button } from "@certiva/ui/button";
+import { Separator } from "@certiva/ui/separator";
 import { ErrorBoundary } from "@/components/shared/ErrorBoundary";
 import { useAuthActions, type CurrentUser } from "@/features/auth/api";
 import { ROLE_LABELS } from "@/features/users/api";

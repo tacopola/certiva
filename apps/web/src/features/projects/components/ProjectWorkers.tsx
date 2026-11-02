@@ -1,14 +1,14 @@
 import { useState } from "react";
 import { EmployeeLink } from "@/components/shared/EmployeeLink";
 import { StatusBadge } from "@/components/shared/StatusBadge";
-import { Button } from "@/components/ui/button";
+import { Button } from "@certiva/ui/button";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select";
+} from "@certiva/ui/select";
 import { useAction } from "@/lib/useAction";
 import type { Employee } from "@/features/employees/api";
 import { addWorker, removeWorker, type Project } from "../api";

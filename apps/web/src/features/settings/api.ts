@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { api } from "@/lib/api";
+import { api } from "@certiva/ui/api";
 
 export interface TenantSettings {
   // Two-factor sign-in for users and viewers. Tenant admins always need it

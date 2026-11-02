@@ -1,5 +1,5 @@
 import { useState, useTransition } from "react";
-import { errorMessage } from "./api";
+import { errorMessage } from "@certiva/ui/api";
 import { useRefresh, type Changed } from "./useRefresh";
 
 // Runs a change (save, delete, ...), shows its error, then reloads the

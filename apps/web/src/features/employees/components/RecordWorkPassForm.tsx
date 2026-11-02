@@ -1,16 +1,16 @@
 import { useState } from "react";
 import { Link } from "react-router";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
+import { Button } from "@certiva/ui/button";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@certiva/ui/card";
+import { Input } from "@certiva/ui/input";
+import { Label } from "@certiva/ui/label";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select";
+} from "@certiva/ui/select";
 import { useAction } from "@/lib/useAction";
 import {
   cleanWorkPass,

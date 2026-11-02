@@ -8,7 +8,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@/components/ui/table";
+} from "@certiva/ui/table";
 import { formatDaysLeft } from "@/lib/format";
 import type { RowSelection } from "@/lib/useRowSelection";
 import type { ComplianceItem } from "../api";

@@ -1,7 +1,7 @@
 # Certiva: migration plan
 
 > Target: [target-architecture.md](target-architecture.md). Current state and decisions: [audit.md](audit.md) (decisions in §11).
-> Status: **Phases 0, 1, 3 and 4 done (2026-11-02). Next: Phase 5.**
+> Status: **Phases 0, 1, 3, 4 and 5 done (2026-11-02). Next: Phase 2 (must land before Phase 7), then Phase 6.**
 > Order changed (2026-11-01): 3 → 4 → 5 come before 2, because the service admin app (5) needs invites and MFA (3) and the new roles (4). Phase 2 only matters with several servers, and must land before Phase 7.
 
 ## Scope
@@ -331,6 +331,24 @@ Only `apps/api`, `apps/web` and `packages/db` are created in Phase 0. `apps/work
 **Verify.** Create a tenant end to end (invite → login → MFA), then suspend and reactivate it.
 
 **Rollback.** Revert, then `pnpm db:reset`.
+
+**As built (2026-11-02).**
+- Migration `0020`:
+  - `platform_admins`, `platform_sessions`, `platform_audit_log`, and `audit_log.actor_type` (`user` | `platform_admin` | `system`).
+  - It creates `certiva_platform` (NOLOGIN; the password is set outside the repo, like `certiva_app`) with DML on all tables. It can only INSERT and SELECT on `platform_audit_log`.
+  - It revokes everything on the platform tables from `certiva_app`.
+  - `tenants.status` already existed (Phase 1). `pending_deletion` and the timestamps come with Phase 12.
+- `packages/db`: `withPlatform(fn, tenantId?)` and `setTenant(id)` (lazy `PLATFORM_DATABASE_URL` pool); `withTenant` shares the transaction code.
+- `packages/ui`: the shadcn primitives, `cn`, the fetch helper and the theme moved out of `apps/web`. `apps/admin` is a Vite SPA on port 5174.
+- API:
+  - `app.ts` dispatches `/api` by Host. Admin routes are in `modules/platform`: sign-in, then tenants, tenant users and the audit log.
+  - Admin requests run in one held `certiva_platform` transaction (`heldTransaction`, shared with tenant hosts).
+  - Tenant-user management reuses the tenant `userService` under `setTenant`. `Actor.platform` keeps a service admin's id from counting as "yourself", and writes `actor_type = platform_admin`.
+- Create tenant: tenant, settings, system roles, invited tenant admin and invite token in one transaction. The invite email is also sent inside it until Phase 2 (same as tenant-host invites).
+- Suspend: status plus every session of the tenant deleted. The expiry job already only runs active tenants.
+- Lockout is shared via `lib/lockout.ts`. Service admin TOTP secrets use the context `totp:platform`.
+- `platform-admin` CLI (`create`, `reset-2fa`) replaces `create-user` and `reset-2fa`. Tenant users are managed from the admin app.
+- Tests: 94 API (9 in `tests/platform.test.ts`: MFA, reserved subdomains, atomic create, end-to-end invite, managing users of any tenant, suspension, audit, host separation, `certiva_app` denied platform tables) and 6 DB. Mutations checked: suspension without revoking sessions, and service admin actions logged as `user`.
 
 ---
 

@@ -4,6 +4,13 @@ import { authenticate } from "./middleware/auth.middleware";
 import { errorHandler, notFoundHandler } from "./middleware/error.middleware";
 import { sameOriginOnly } from "./middleware/origin.middleware";
 import { resolveTenant, tenantTransaction } from "./middleware/tenant.middleware";
+import { isAdminHost } from "./lib/tenant-host";
+import {
+  adminRoutes,
+  authenticateAdmin,
+  authRoutes as adminAuthRoutes,
+  platformTransaction,
+} from "./modules/platform/platform.routes";
 import authRoutes from "./modules/auth/auth.routes";
 import userRoutes from "./modules/users/user.routes";
 import employeeRoutes from "./modules/employees/employee.routes";
@@ -49,11 +56,12 @@ export function createApp() {
     next();
   });
 
-  // API routes
-  const api = express.Router();
-  api.get("/health", (_req, res) => {
+  app.get("/api/health", (_req, res) => {
     res.json({ ok: true });
   });
+
+  // Tenant hosts (<subdomain>.<BASE_DOMAIN>)
+  const api = express.Router();
   // Everything below runs as the host's tenant, in one RLS-scoped transaction
   api.use(sameOriginOnly, resolveTenant, tenantTransaction);
   api.use("/auth", authRoutes);
@@ -61,8 +69,14 @@ export function createApp() {
   api.use(authenticate);
   for (const [path, router] of MODULES) api.use(path, router);
 
-  // The frontend is served by nginx, not here
-  app.use("/api", api);
+  // The admin host (service admins), as certiva_platform. Never reaches tenant routes
+  const admin = express.Router();
+  admin.use(sameOriginOnly, platformTransaction);
+  admin.use("/auth", adminAuthRoutes);
+  admin.use(authenticateAdmin, adminRoutes);
+
+  // The frontends are served by nginx, not here. The Host picks the router
+  app.use("/api", (req, res, next) => (isAdminHost(req.headers.host) ? admin : api)(req, res, next));
   app.use(notFoundHandler);
 
   app.use(errorHandler);

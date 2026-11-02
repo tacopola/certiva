@@ -8,6 +8,9 @@ export const userStatusEnum = pgEnum("user_status", ["invited", "active", "suspe
 // MFA for users and viewers. Tenant admins always need it
 export const mfaPolicyEnum = pgEnum("mfa_policy", ["optional", "required"]);
 
+// Who wrote an audit entry: a tenant user, a service admin (acting in the tenant) or a job
+export const auditActorTypeEnum = pgEnum("audit_actor_type", ["user", "platform_admin", "system"]);
+
 export const authTokenPurposeEnum = pgEnum("auth_token_purpose", ["password_reset", "invite"]);
 
 export const employeeTypeEnum = pgEnum("employee_type", ["office_staff", "worker"]);

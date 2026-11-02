@@ -12,6 +12,8 @@ const envSchema = z.object({
   PORT: z.coerce.number().int().positive().default(3000),
 
   DATABASE_URL: z.string().min(1, "DATABASE_URL must be set"),
+  // The admin host's role (read by @certiva/db when first used)
+  PLATFORM_DATABASE_URL: z.string().min(1, "PLATFORM_DATABASE_URL must be set"),
 
   // 32 random bytes, base64 (openssl rand -base64 32). Separate keys, never derived from each other
   MFA_ENCRYPTION_KEY: aes256Key("MFA_ENCRYPTION_KEY"),

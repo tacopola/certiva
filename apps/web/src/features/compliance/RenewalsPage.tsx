@@ -1,13 +1,13 @@
 import { useState } from "react";
 import { LoadError, TableSkeleton } from "@/components/shared/PageSkeletons";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@certiva/ui/card";
 import {
   Select,
   SelectContent,
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select";
+} from "@certiva/ui/select";
 import { KIND_DEPARTMENT, KIND_PLURALS } from "./labels";
 import { useComplianceItems, type ComplianceKind, type Department } from "./api";
 import { DownloadButton } from "@/components/shared/DownloadButton";

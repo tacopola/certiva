@@ -39,7 +39,8 @@ async function main() {
 
   console.log(
     "Seeded tenants pilot and demo with system roles and sample certification types.\n" +
-      "Create a first account with: pnpm --filter @certiva/api create-user -- tenant_admin <tenant> \"Full Name\" email password"
+      "Create a service admin with: pnpm --filter @certiva/api platform-admin -- create email \"Full Name\" password,\n" +
+      "then sign in at http://admin.certiva.localhost:5174 to create tenants and invite users"
   );
   await pool.end();
 }

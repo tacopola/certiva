@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Download, Loader2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Button } from "@certiva/ui/button";
 
 // Downloads the ticked rows, or everything shown if none are ticked (Excel)
 export function DownloadButton({

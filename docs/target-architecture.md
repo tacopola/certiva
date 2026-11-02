@@ -102,7 +102,7 @@ CREATE POLICY tenant_isolation ON <t>
 - Partial unique indexes ignore soft-deleted rows (`WHERE deleted_at IS NULL`).
 - **IDs.** Keep `bigint` identity keys from shared sequences. They are globally unique, so moving one tenant's rows to a dedicated database later causes no key collisions. RLS makes guessable IDs harmless.
 
-**Non-tenant (platform) tables:** `tenants`, `platform_admins`, `platform_sessions`, `starter_packs`, `starter_pack_types`, `support_sessions`. `audit_logs` is shared: `tenant_id` is nullable for platform events, and its policy shows tenant users only their own tenant's rows.
+**Non-tenant (platform) tables:** `tenants`, `platform_admins`, `platform_sessions`, `platform_audit_log`, `starter_packs`, `starter_pack_types`, `support_sessions`. Platform events go to `platform_audit_log` (append-only, readable only by `certiva_platform`). A service admin's actions inside a tenant are also written to that tenant's `audit_log`, with `actor_type = platform_admin`, no `actor_id` and the admin's email, so the tenant's admins see them.
 
 **Schema lint.** A CI test fails if any table outside the platform allowlist lacks `tenant_id`, `ENABLE`/`FORCE` RLS, or the `tenant_isolation` policy.
 
@@ -200,7 +200,10 @@ The auth module has a provider-neutral core: identity lookup, session issuing an
 - General API: per-session limits in the app; add Redis only if Postgres-backed limits measurably fall short.
 
 ### 5.8 Service admin authentication
-Same mechanisms on `admin.<domain>`: Argon2id, mandatory TOTP and the same lockout. Accounts live in `platform_admins`, which tenant routes cannot query. An IP allowlist on the admin host is a later option, not planned now.
+Same mechanisms on `admin.<domain>`: Argon2id, mandatory TOTP and the same lockout. Accounts live in `platform_admins`, which tenant routes cannot query (`certiva_app` has no privileges on platform tables). An IP allowlist on the admin host is a later option, not planned now.
+- The API picks the router by `Host`: the admin host only reaches admin routes, tenant hosts only tenant routes. `admin` is a reserved subdomain.
+- Each admin request is one `certiva_platform` transaction. Work inside a tenant calls `setTenant(id)` in that transaction, so RLS applies exactly as on the tenant's host.
+- No self-service reset or recovery codes for service admins (about 3 people): the `platform-admin` CLI creates admins and resets 2FA.
 
 ## 6. Roles and permissions
 
@@ -259,7 +262,7 @@ The input is name, subdomain, branding, MFA policy, an optional starter pack, an
 4. creates the first admin with `status = invited`, the tenant_admin role and an invite token
 5. writes the audit event
 
-The invite email is sent after commit. If sending fails, the service admin can resend it.
+The invite email is sent after commit. If sending fails, the service admin can resend it. **(Until Phase 2's worker, it is sent inside the transaction, like every invite today.)**
 
 ### 7.2 Suspend, reactivate, export, delete
 - **Suspend:** `status = suspended`. Login is blocked, all sessions are revoked, the worker skips the tenant (no reminders), and data is kept. **Reactivate** reverses it.
@@ -349,7 +352,8 @@ All tables have `created_at` and, where they can change, `updated_at`. Tenant ta
 |---|---|
 | `tenants` (platform) | `id`, `name`, `subdomain` (unique), `status` (`active`/`suspended`/`pending_deletion`), `suspended_at`, `deletion_requested_at` |
 | `tenant_settings` | `tenant_id` PK, see §8 |
-| `platform_admins` (platform) | `id`, `email` (unique), `name`, `password_hash`, `mfa_secret_enc`, `mfa_last_step`, `status`, lockout fields |
+| `platform_admins` (platform) | `id`, `email` (unique), `name`, `password_hash`, `totp_secret`, `mfa_last_step`, `active`, lockout fields |
+| `platform_audit_log` (platform) | `actor_id`, `actor_email`, `action`, `tenant_id` (no FK), `entity_type`, `entity_id`, `summary`, `ip_address` |
 | `users` | `id`, `email` (unique per tenant), `name`, `password_hash` (NULL until invite accepted), `status` (`invited`/`active`/`suspended`), MFA fields, lockout fields, `last_login_at`, `deleted_at` |
 | `roles` | `id`, `key`, `name`, `is_system` (`permissions text[]` with custom roles) |
 | `user_roles` | `user_id`, `role_id` (one role per user until custom roles) |

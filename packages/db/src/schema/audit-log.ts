@@ -1,14 +1,17 @@
 import { pgTable, serial, varchar, text, integer, timestamp, index, foreignKey } from "drizzle-orm/pg-core";
 import { users } from "./users";
 import { tenantIdColumn } from "./tenants";
+import { auditActorTypeEnum } from "./enums";
 
-// Who did what (shown in the IT portal).
+// Who did what (shown to tenant admins).
 // The email is copied so the entry still makes sense after the user is deleted
 export const auditLog = pgTable(
   "audit_log",
   {
     id: serial("id").primaryKey(),
     tenantId: tenantIdColumn(),
+    actorType: auditActorTypeEnum("actor_type").notNull().default("user"),
+    // A user of this tenant; NULL for service admins (their email is kept)
     actorId: integer("actor_id"),
     actorEmail: varchar("actor_email", { length: 255 }),
     action: varchar("action", { length: 100 }).notNull(),

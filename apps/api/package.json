@@ -10,8 +10,7 @@
     "lint": "eslint .",
     "test": "vitest run",
     "check-expiry": "tsx scripts/check-expiry.ts",
-    "reset-2fa": "tsx scripts/reset-2fa.ts",
-    "create-user": "tsx scripts/create-user.ts"
+    "platform-admin": "tsx scripts/platform-admin.ts"
   },
   "dependencies": {
     "@certiva/db": "workspace:*",

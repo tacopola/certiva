@@ -42,6 +42,9 @@ async function teamNames(ids: number[]) {
   return ids.map((id) => byId.get(id)).join(", ") || "none";
 }
 
+// A service admin's id is never a user id of the tenant
+const isSelf = (actor: Actor, id: number) => !actor.platform && actor.id === id;
+
 function label(user: { name: string; email: string }) {
   return `${user.name} <${user.email}>`;
 }
@@ -82,7 +85,7 @@ export async function update(actor: Actor, id: number, input: UpdateUserInput) {
   const { role, teamIds, ...fields } = input;
   const roleChanged = role !== undefined && role !== existing.role;
   if (roleChanged) {
-    if (id === actor.id) throw new BadRequestError("You can't change your own role");
+    if (isSelf(actor, id)) throw new BadRequestError("You can't change your own role");
     await assertNotLastActiveAdmin(existing, "change the role of");
   }
   if (fields.email && (await userRepository.emailTaken(fields.email, id))) {
@@ -119,7 +122,7 @@ export async function update(actor: Actor, id: number, input: UpdateUserInput) {
 export async function setActive(actor: Actor, id: number, active: boolean) {
   const existing = await getOrThrow(id);
   if (!active) {
-    if (id === actor.id) throw new BadRequestError("You can't deactivate your own account");
+    if (isSelf(actor, id)) throw new BadRequestError("You can't deactivate your own account");
     await assertNotLastActiveAdmin(existing, "deactivate");
   }
   // An invited account stays invited when reactivated: it still needs a password
@@ -154,7 +157,7 @@ export async function sendPasswordReset(actor: Actor, id: number, ctx: RequestCo
 
 export async function remove(actor: Actor, id: number) {
   const existing = await getOrThrow(id);
-  if (id === actor.id) throw new BadRequestError("You can't delete your own account");
+  if (isSelf(actor, id)) throw new BadRequestError("You can't delete your own account");
   await assertNotLastActiveAdmin(existing, "delete");
   await userRepository.remove(id);
   await auditService.record(actor, {

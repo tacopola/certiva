@@ -4,8 +4,8 @@ import { SelectAllHead, SelectRowCell } from "@/components/shared/SelectionCells
 import { downloadReport, sheet } from "@/lib/report";
 import { useRowSelection } from "@/lib/useRowSelection";
 import { LoadError, TableSkeleton } from "@/components/shared/PageSkeletons";
-import { Badge } from "@/components/ui/badge";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Badge } from "@certiva/ui/badge";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@certiva/ui/card";
 import {
   Table,
   TableBody,
@@ -13,7 +13,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@/components/ui/table";
+} from "@certiva/ui/table";
 import { KIND_LABELS } from "@/features/compliance/labels";
 import { formatDateTime } from "@/lib/format";
 import { useReminderLog, type ReminderLogEntry, type ReminderTier } from "./api";

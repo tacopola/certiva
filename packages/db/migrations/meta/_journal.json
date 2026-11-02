@@ -141,6 +141,13 @@
       "when": 1793468910209,
       "tag": "0019_drop_users_role",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1793631527370,
+      "tag": "0020_platform_admin",
+      "breakpoints": true
     }
   ]
 }

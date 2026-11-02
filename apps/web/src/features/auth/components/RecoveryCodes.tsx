@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Button } from "@/components/ui/button";
+import { Button } from "@certiva/ui/button";
 
 // One-time recovery codes, shown once right after they're made
 export function RecoveryCodes({ codes, onDone }: { codes: string[]; onDone: () => void }) {

@@ -3,8 +3,8 @@ import { Link, useParams } from "react-router";
 import { Printer } from "lucide-react";
 import { LoadError, TableSkeleton } from "@/components/shared/PageSkeletons";
 import { StatusBadge } from "@/components/shared/StatusBadge";
-import { Button } from "@/components/ui/button";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Button } from "@certiva/ui/button";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@certiva/ui/card";
 import {
   Table,
   TableBody,
@@ -12,12 +12,12 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@/components/ui/table";
+} from "@certiva/ui/table";
 import {
   employeeCertificateFileUrl,
   useEmployeeCertificatesFor,
 } from "@/features/employee-certificates/api";
-import { errorMessage } from "@/lib/api";
+import { errorMessage } from "@certiva/ui/api";
 import { revealNric, useEmployee, workPassLabel } from "./api";
 
 const TYPE_LABELS = { office_staff: "Office staff", worker: "Worker" } as const;

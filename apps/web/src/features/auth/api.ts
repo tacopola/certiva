@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import type { Permission, RoleKey } from "@certiva/shared";
-import { api, ApiError } from "@/lib/api";
+import { api, ApiError } from "@certiva/ui/api";
 
 export type Role = RoleKey;
 

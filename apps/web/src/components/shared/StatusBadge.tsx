@@ -1,4 +1,4 @@
-import { Badge } from "@/components/ui/badge";
+import { Badge } from "@certiva/ui/badge";
 
 export type CertStatus = "valid" | "expiring_soon" | "expired";
 

@@ -4,7 +4,7 @@ import { ComplianceBar } from "@/components/shared/ComplianceBar";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { LoadError, TableSkeleton } from "@/components/shared/PageSkeletons";
 import { StatCard } from "@/components/shared/StatCard";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@certiva/ui/card";
 import { DownloadButton } from "@/components/shared/DownloadButton";
 import { can, useSessionUser } from "@/features/auth/api";
 import { formatMoney, useProcurementSummary } from "@/features/procurement/api";

@@ -1,5 +1,5 @@
 import { statusLabel } from "@/components/shared/StatusBadge";
-import { api } from "@/lib/api";
+import { api } from "@certiva/ui/api";
 import { downloadReport, sheet, yesNo, type ReportSheet } from "@/lib/report";
 import { can, type CurrentUser } from "@/features/auth/api";
 import type { EmployeeCertificate } from "@/features/employee-certificates/api";

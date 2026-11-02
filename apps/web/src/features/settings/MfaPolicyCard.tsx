@@ -1,8 +1,8 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { errorMessage } from "@/lib/api";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@certiva/ui/card";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@certiva/ui/select";
+import { errorMessage } from "@certiva/ui/api";
 import { settingsKey, updateSettings, useSettings, type TenantSettings } from "./api";
 
 // Whether users and viewers must use two-factor sign-in

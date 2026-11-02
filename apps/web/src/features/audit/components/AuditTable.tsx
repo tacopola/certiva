@@ -1,4 +1,4 @@
-import { Badge } from "@/components/ui/badge";
+import { Badge } from "@certiva/ui/badge";
 import {
   Table,
   TableBody,
@@ -6,7 +6,7 @@ import {
   TableHead,
   TableHeader,
   TableRow,
-} from "@/components/ui/table";
+} from "@certiva/ui/table";
 import { SelectAllHead, SelectRowCell } from "@/components/shared/SelectionCells";
 import { formatDateTime } from "@/lib/format";
 import type { RowSelection } from "@/lib/useRowSelection";

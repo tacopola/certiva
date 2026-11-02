@@ -43,4 +43,5 @@ export const isEncrypted = (value: string) => value.startsWith("v1:");
 
 // Associated data for each encrypted column
 export const nricContext = (tenantId: number) => `nric:${tenantId}`;
-export const totpContext = (tenantId: number) => `totp:${tenantId}`;
+// "platform" for service admins
+export const totpContext = (owner: number | "platform") => `totp:${owner}`;

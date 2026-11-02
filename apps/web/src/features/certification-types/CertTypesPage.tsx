@@ -1,5 +1,5 @@
 import { LoadError, TableSkeleton } from "@/components/shared/PageSkeletons";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@certiva/ui/card";
 import { useCertTypes } from "./api";
 import { CertTypesTable } from "./components/CertTypesTable";
 

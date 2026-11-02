@@ -1,5 +1,5 @@
 import type { LucideIcon } from "lucide-react";
-import { Card, CardContent } from "@/components/ui/card";
+import { Card, CardContent } from "@certiva/ui/card";
 
 // One big number on an overview page
 export function StatCard({

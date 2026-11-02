@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter } from "react-router";
 import { QueryCache, QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
-import { ApiError } from "@/lib/api";
+import { ApiError } from "@certiva/ui/api";
 import { currentUserKey } from "@/features/auth/api";
 import { AppRoutes } from "./routes";
 import "./index.css";

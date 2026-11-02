@@ -757,7 +757,7 @@ describe.skipIf(!enabled)("API", async () => {
       });
       const res = await request(app).post("/api/auth/login").send({ email, password });
       expect(res.status).toBe(403);
-      expect(res.body.error).toMatch(/reset-2fa/);
+      expect(res.body.error).toMatch(/reset your 2FA/);
     });
 
     it("a tenant admin can reset another account's 2FA; it re-enrols at next sign-in", async () => {

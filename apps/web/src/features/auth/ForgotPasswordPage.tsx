@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { Loader2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { errorMessage } from "@/lib/api";
+import { Button } from "@certiva/ui/button";
+import { Input } from "@certiva/ui/input";
+import { Label } from "@certiva/ui/label";
+import { errorMessage } from "@certiva/ui/api";
 import { forgotPassword } from "./api";
 import { AuthLayout } from "./LoginPage";
 

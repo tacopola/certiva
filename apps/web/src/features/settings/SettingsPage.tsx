@@ -3,7 +3,7 @@ import { ShieldAlert, UserCheck, UserX, Users } from "lucide-react";
 import { PageHeader } from "@/components/shared/PageHeader";
 import { LoadError, TableSkeleton } from "@/components/shared/PageSkeletons";
 import { StatCard } from "@/components/shared/StatCard";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@certiva/ui/card";
 import { useAuditLog } from "@/features/audit/api";
 import { AuditTable } from "@/features/audit/components/AuditTable";
 import { TeamsCard } from "@/features/teams/TeamsCard";

@@ -1,5 +1,5 @@
 import { Component, type ReactNode } from "react";
-import { Button } from "@/components/ui/button";
+import { Button } from "@certiva/ui/button";
 
 // Shows a message instead of a blank page when a page crashes. Give it key={pathname} so it resets on navigation.
 export class ErrorBoundary extends Component<{ children: ReactNode }, { error: Error | null }> {

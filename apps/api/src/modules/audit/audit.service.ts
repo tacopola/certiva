@@ -7,7 +7,7 @@ interface AuditEntry {
   action: string;
   entityType?: string;
   entityId?: number;
-  // Shown as-is in the IT portal
+  // Shown as-is to tenant admins
   summary: string;
 }
 
@@ -16,7 +16,9 @@ export async function record(actor: Actor | null, entry: AuditEntry, actorEmail?
   try {
     await auditRepository.insert({
       ...entry,
-      actorId: actor?.id ?? null,
+      // Service admins aren't users of the tenant: their email identifies them
+      actorType: actor?.platform ? "platform_admin" : "user",
+      actorId: actor && !actor.platform ? actor.id : null,
       actorEmail: actor?.email ?? actorEmail ?? null,
       ipAddress: actor?.ip ?? null,
     });

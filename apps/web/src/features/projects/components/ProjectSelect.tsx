@@ -4,7 +4,7 @@ import {
   SelectItem,
   SelectTrigger,
   SelectValue,
-} from "@/components/ui/select";
+} from "@certiva/ui/select";
 import type { Project } from "../api";
 
 // Radix Select can't use "" as a value, so "no site" uses this

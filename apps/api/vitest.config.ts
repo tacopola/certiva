@@ -12,6 +12,7 @@ export default defineConfig({
     // Server code checks env vars when it loads
     env: {
       DATABASE_URL: process.env.TEST_DATABASE_URL ?? "postgres://unused:unused@localhost:1/unused",
+      PLATFORM_DATABASE_URL: process.env.TEST_PLATFORM_DATABASE_URL ?? "postgres://unused:unused@localhost:1/unused",
       MFA_ENCRYPTION_KEY: testKey(1),
       PII_ENCRYPTION_KEY: testKey(2),
       UPLOADS_DIR: "./uploads-test",

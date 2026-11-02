@@ -9,7 +9,7 @@ describe.skipIf(!enabled)("row-level security", async () => {
   const { certifications, tenants } = await import("../src/schema");
 
   // Platform tables: no tenant_id and no RLS. Everything else is tenant-owned
-  const PLATFORM_TABLES = ["tenants"];
+  const PLATFORM_TABLES = ["tenants", "platform_admins", "platform_sessions", "platform_audit_log"];
   const PILOT = 1;
   const NO_SUCH_TENANT = 999_999_999;
 

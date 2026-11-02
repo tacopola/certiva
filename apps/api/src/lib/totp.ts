@@ -6,14 +6,15 @@ import { env } from "../config/env";
 // TOTP (RFC 6238: SHA-1, 6 digits, 30 s): Google / Microsoft Authenticator etc.
 const cipher = fieldCipher(env.MFA_ENCRYPTION_KEY, "MFA_ENCRYPTION_KEY");
 
-export function encryptSecret(base32: string, tenantId: number): string {
-  return cipher.encrypt(base32, totpContext(tenantId));
+// owner: the tenant's id, or "platform" for service admins
+export function encryptSecret(base32: string, owner: number | "platform"): string {
+  return cipher.encrypt(base32, totpContext(owner));
 }
 
 // null if it can't be read (another key, or tampered)
-export function decryptSecret(stored: string, tenantId: number): string | null {
+export function decryptSecret(stored: string, owner: number | "platform"): string | null {
   try {
-    return cipher.decrypt(stored, totpContext(tenantId));
+    return cipher.decrypt(stored, totpContext(owner));
   } catch {
     return null;
   }

@@ -10,11 +10,12 @@ export interface SessionUser {
   permissions: readonly Permission[];
 }
 
-// Who did an action (for the audit log)
+// Who did an action (for the audit log). platform: a service admin acting in a tenant
 export interface Actor {
   id: number;
   email: string;
   ip?: string;
+  platform?: boolean;
 }
 
 // Signed out after 12 hours without a request, and after 7 days regardless
@@ -27,6 +28,9 @@ export const MFA_PENDING_MS = 5 * 60 * 1000;
 // never reaches another tenant's subdomain. Browsers only accept it over HTTPS,
 // so local http development uses the plain name
 export const SESSION_COOKIE = env.COOKIE_SECURE ? "__Host-certiva_session" : "certiva_session";
+
+// Service admins (admin host only): its own table and cookie
+export const ADMIN_SESSION_COOKIE = env.COOKIE_SECURE ? "__Host-certiva_admin" : "certiva_admin";
 
 export const sessionCookieOptions: CookieOptions = {
   httpOnly: true,

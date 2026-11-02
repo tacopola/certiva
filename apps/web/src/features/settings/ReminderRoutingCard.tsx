@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
-import { Label } from "@/components/ui/label";
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@certiva/ui/card";
+import { Label } from "@certiva/ui/label";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@certiva/ui/select";
 import { useTeams } from "@/features/teams/api";
-import { errorMessage } from "@/lib/api";
+import { errorMessage } from "@certiva/ui/api";
 import { settingsKey, updateSettings, useSettings, type TenantSettings } from "./api";
 
 const ROUTES = [

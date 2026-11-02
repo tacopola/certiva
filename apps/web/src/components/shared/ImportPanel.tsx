@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import { FileSpreadsheet, Upload, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { ApiError, errorMessage } from "@/lib/api";
+import { Button } from "@certiva/ui/button";
+import { ApiError, errorMessage } from "@certiva/ui/api";
 import {
   downloadTemplate,
   readImportFile,

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { ComplianceBar } from "@/components/shared/ComplianceBar";
 import { LoadError, TableSkeleton } from "@/components/shared/PageSkeletons";
-import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@certiva/ui/card";
 import { useComplianceItems, type ComplianceKind } from "./api";
 import { DownloadButton } from "@/components/shared/DownloadButton";
 import { useRowSelection } from "@/lib/useRowSelection";

@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { api } from "@/lib/api";
+import { api } from "@certiva/ui/api";
 import type { CertStatus } from "@/components/shared/StatusBadge";
 import type { EmployeeType } from "@/features/employees/api";
 
