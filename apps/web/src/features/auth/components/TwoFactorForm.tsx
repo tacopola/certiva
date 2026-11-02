@@ -11,11 +11,9 @@ import { RecoveryCodes } from "./RecoveryCodes";
 // Sign-in step 2: scan the QR (first time), then enter the code. Or a recovery code
 export function TwoFactorForm({
   step,
-  portal,
   onRestart,
 }: {
   step: TwoFactorStep;
-  portal: "staff" | "it";
   onRestart: () => void;
 }) {
   const navigate = useNavigate();
@@ -28,7 +26,7 @@ export function TwoFactorForm({
 
   function done(user: VerifiedUser) {
     finish(user);
-    navigate(portal === "it" ? "/it" : "/", { replace: true });
+    navigate("/", { replace: true });
   }
 
   async function handleSubmit(e: React.FormEvent) {

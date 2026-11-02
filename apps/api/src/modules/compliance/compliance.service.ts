@@ -1,6 +1,6 @@
 import { computeStatus, daysUntil, type CertStatus } from "../../lib/cert-expiry";
-import { canAccess, KIND_DEPARTMENT, type Department } from "../../lib/departments";
-import type { Role } from "../../lib/session";
+import type { Permission } from "@certiva/shared";
+import { ALL_KINDS, canSeeKind, KIND_DEPARTMENT, type Department } from "../../lib/departments";
 import { WORK_PASS_LABELS } from "../notifications/notification.service";
 import * as complianceRepository from "./compliance.repository";
 import type { ComplianceKind, ListComplianceItemsQuery } from "./compliance.schema";
@@ -21,11 +21,9 @@ interface ComplianceItem {
   status: CertStatus;
 }
 
-// Kinds this role can see
-function visibleKinds(role: Role): ComplianceKind[] {
-  return (Object.keys(KIND_DEPARTMENT) as ComplianceKind[]).filter((k) =>
-    canAccess(role, KIND_DEPARTMENT[k])
-  );
+// Kinds whose individual items these permissions can see
+function visibleKinds(permissions: readonly Permission[]): ComplianceKind[] {
+  return ALL_KINDS.filter((k) => canSeeKind(permissions, k));
 }
 
 function item(
@@ -105,8 +103,8 @@ async function loadItems(kinds: ComplianceKind[]): Promise<ComplianceItem[]> {
   ].sort((a, b) => a.expiryDate.localeCompare(b.expiryDate));
 }
 
-export async function listItems(role: Role, query: ListComplianceItemsQuery) {
-  const allowed = visibleKinds(role);
+export async function listItems(permissions: readonly Permission[], query: ListComplianceItemsQuery) {
+  const allowed = visibleKinds(permissions);
   const kinds = query.kinds ? query.kinds.filter((k) => allowed.includes(k)) : allowed;
   const items = await loadItems(kinds);
   return query.within === undefined ? items : items.filter((i) => i.daysLeft <= query.within!);
@@ -120,22 +118,21 @@ function tally(items: ComplianceItem[]) {
   };
 }
 
-// Data for the Overview page
-export async function summary(role: Role) {
-  const kinds = visibleKinds(role);
-  const [items, counts] = await Promise.all([loadItems(kinds), complianceRepository.headcounts()]);
-  const departments = (["hr", "administrative"] as const)
-    .filter((department) => canAccess(role, department))
-    .map((department) => ({
-      department,
-      ...tally(items.filter((i) => i.department === department)),
-    }));
-  const byKind = kinds.map((kind) => ({ kind, ...tally(items.filter((i) => i.kind === kind)) }));
+// Data for the Overview page. Counts and tallies are aggregate, so everyone with
+// the dashboard sees all of them; the named items only for kinds you can see
+export async function summary(permissions: readonly Permission[]) {
+  const [items, counts] = await Promise.all([loadItems(ALL_KINDS), complianceRepository.headcounts()]);
+  const departments = (["hr", "administrative"] as const).map((department) => ({
+    department,
+    ...tally(items.filter((i) => i.department === department)),
+  }));
+  const byKind = ALL_KINDS.map((kind) => ({ kind, ...tally(items.filter((i) => i.kind === kind)) }));
+  const visible = new Set(visibleKinds(permissions));
   return {
-    counts: canAccess(role, "administrative") ? counts : { employees: counts.employees },
+    counts,
     departments,
     byKind,
     // Already sorted, most urgent first
-    attention: items.filter((i) => i.status !== "valid").slice(0, 10),
+    attention: items.filter((i) => i.status !== "valid" && visible.has(i.kind)).slice(0, 10),
   };
 }

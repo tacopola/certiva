@@ -1,8 +1,7 @@
 import { statusLabel } from "@/components/shared/StatusBadge";
 import { api } from "@/lib/api";
-import { canAccess } from "@/lib/departments";
 import { downloadReport, sheet, yesNo, type ReportSheet } from "@/lib/report";
-import type { Role } from "@/features/auth/api";
+import { can, type CurrentUser } from "@/features/auth/api";
 import type { EmployeeCertificate } from "@/features/employee-certificates/api";
 import { workPassLabel, type Employee } from "@/features/employees/api";
 import { CATEGORY_LABELS, type Equipment } from "@/features/equipment/api";
@@ -13,10 +12,10 @@ const TYPE_LABELS = { office_staff: "Office staff", worker: "Worker" } as const;
 
 // Excel report for the chosen projects: workers, their certificates,
 // equipment and procurement, one sheet each
-export async function downloadProjectReport(projects: Project[], role: Role) {
+export async function downloadProjectReport(projects: Project[], user: CurrentUser) {
   const ids = new Set(projects.map((p) => p.id));
   const codeOf = new Map(projects.map((p) => [p.id, p.code]));
-  const withProcurement = canAccess(role, "procurement");
+  const withProcurement = can(user, "procurement.read");
 
   const [employees, certificates, equipment, procurement] = await Promise.all([
     api<Employee[]>("/employees"),

@@ -28,5 +28,3 @@ export const setPasswordSchema = z.object({
   password: newPasswordSchema,
 });
 
-// The main app and the IT portal have separate login pages
-export type Portal = "staff" | "it";

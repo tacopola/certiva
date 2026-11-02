@@ -6,16 +6,13 @@ import * as userRepository from "../src/modules/users/user.repository";
 
 async function main() {
   // Bootstraps an account with a password, for the platform operator (e.g. a tenant's
-// first IT account). Everyone else is invited from the app. Phase 5 replaces this.
-// pnpm passes a literal "--" through
+  // first tenant admin). Everyone else is invited from the app. Phase 5 replaces this.
+  // pnpm passes a literal "--" through
   const [roleArg, subdomain, name, email, password] = process.argv.slice(2).filter((a) => a !== "--");
   const role = roleSchema.safeParse(roleArg);
   if (!role.success || !subdomain || !name || !email || !password) {
     console.error(
-      "Usage: pnpm --filter @certiva/api create-it -- <tenant> \"Full Name\" email@example.com 'StrongPassword123!'"
-    );
-    console.error(
-      "   or: pnpm --filter @certiva/api create-admin -- <tenant> \"Full Name\" email@example.com 'StrongPassword123!'"
+      "Usage: pnpm --filter @certiva/api create-user -- <tenant_admin|user|viewer> <tenant> \"Full Name\" email@example.com 'StrongPassword123!'"
     );
     process.exit(1);
   }

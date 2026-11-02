@@ -1,15 +1,12 @@
 import { Router } from "express";
-import { requireDepartment } from "../../middleware/auth.middleware";
+import { requirePermission } from "../../middleware/auth.middleware";
 import { singleFileUpload } from "../../middleware/upload.middleware";
 import * as companyCertificateController from "./company-certificate.controller";
 
-// Admin department
 const router = Router();
-router.use(requireDepartment("administrative"));
-
-router.get("/", companyCertificateController.list);
-router.get("/:id/file", companyCertificateController.downloadFile);
-router.post("/", singleFileUpload, companyCertificateController.create);
-router.delete("/:id", companyCertificateController.remove);
+router.get("/", requirePermission("records.read"), companyCertificateController.list);
+router.get("/:id/file", requirePermission("documents.read"), companyCertificateController.downloadFile);
+router.post("/", requirePermission("records.write"), singleFileUpload, companyCertificateController.create);
+router.delete("/:id", requirePermission("records.write"), companyCertificateController.remove);
 
 export default router;

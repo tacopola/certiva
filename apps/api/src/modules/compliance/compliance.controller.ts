@@ -5,9 +5,9 @@ import * as complianceService from "./compliance.service";
 
 export async function listItems(req: Request, res: Response) {
   const query = listComplianceItemsQuerySchema.parse(req.query);
-  res.json(await complianceService.listItems(currentUser(req).role, query));
+  res.json(await complianceService.listItems(currentUser(req).permissions, query));
 }
 
 export async function summary(req: Request, res: Response) {
-  res.json(await complianceService.summary(currentUser(req).role));
+  res.json(await complianceService.summary(currentUser(req).permissions));
 }

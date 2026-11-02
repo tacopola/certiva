@@ -4,6 +4,7 @@ import crypto from "node:crypto";
 import { Secret, TOTP } from "otpauth";
 import request from "supertest";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { RoleKey } from "@certiva/shared";
 
 const enabled = Boolean(process.env.TEST_DATABASE_URL);
 
@@ -25,7 +26,7 @@ describe.skipIf(!enabled)("security", async () => {
   const userIds: number[] = [];
   const employeeIds: number[] = [];
 
-  async function makeUser(name: string, role: "admin" | "hr" | "it", passwordHash?: string) {
+  async function makeUser(name: string, role: RoleKey, passwordHash?: string) {
     const email = `${name}-${tag}@test.local`;
     const user = await as(async () =>
       userRepository.create({ name, email, role, passwordHash: passwordHash ?? (await hashPassword(password)) })
@@ -42,13 +43,13 @@ describe.skipIf(!enabled)("security", async () => {
   const code = (secret: string, steps = 0) =>
     new TOTP({ secret: Secret.fromBase32(secret) }).generate({ timestamp: Date.now() + steps * 30_000 });
 
-  const it_ = await makeUser("it", "it");
+  const it_ = await makeUser("it", "tenant_admin");
   let itAgent: ReturnType<typeof request.agent>;
   let itSecret: string;
 
   beforeAll(async () => {
     itAgent = request.agent(app);
-    const step = await itAgent.post("/api/auth/it-login").send({ email: it_.email, password }).expect(200);
+    const step = await itAgent.post("/api/auth/login").send({ email: it_.email, password }).expect(200);
     itSecret = step.body.secret;
     await itAgent.post("/api/auth/mfa/verify").send({ code: code(itSecret) }).expect(200);
     await itAgent.patch("/api/settings").send({ mfaPolicy: "optional" }).expect(200);
@@ -64,7 +65,7 @@ describe.skipIf(!enabled)("security", async () => {
 
   describe("sessions", () => {
     it("live in an httpOnly, SameSite=Lax cookie, and signing out ends them on the server", async () => {
-      const user = await makeUser("session", "hr");
+      const user = await makeUser("session", "user");
       const res = await login(user.email).expect(200);
       const setCookie = String(res.headers["set-cookie"]);
       expect(setCookie).toMatch(/HttpOnly/);
@@ -77,7 +78,7 @@ describe.skipIf(!enabled)("security", async () => {
     });
 
     it("expire after 12 idle hours and after 7 days regardless", async () => {
-      const user = await makeUser("idle", "hr");
+      const user = await makeUser("idle", "user");
       const agent = request.agent(app);
       await login(user.email, password, agent).expect(200);
       const age = (set: Partial<typeof schema.sessions.$inferInsert>) =>
@@ -94,7 +95,7 @@ describe.skipIf(!enabled)("security", async () => {
 
   describe("lockout", () => {
     it("locks the account after 5 failures, answering like a wrong password", async () => {
-      const user = await makeUser("lock", "hr");
+      const user = await makeUser("lock", "user");
       for (let i = 0; i < 5; i++) await login(user.email, "wrong-password").expect(401);
       const locked = await login(user.email);
       expect(locked.status).toBe(401);
@@ -111,7 +112,7 @@ describe.skipIf(!enabled)("security", async () => {
 
   describe("passwords", () => {
     it("upgrades a pilot (bcrypt) hash to Argon2id at sign-in", async () => {
-      const user = await makeUser("legacy", "hr", await bcrypt.hash(password, 4));
+      const user = await makeUser("legacy", "user", await bcrypt.hash(password, 4));
       await login(user.email).expect(200);
       const [row] = await as(() => db.select().from(schema.users).where(eq(schema.users.id, user.id)));
       expect(row.passwordHash).toMatch(/^\$argon2id\$/);
@@ -124,7 +125,7 @@ describe.skipIf(!enabled)("security", async () => {
         .post("/api/auth/password/forgot")
         .send({ email: `nobody-${tag}@test.local` })
         .expect(204);
-      const user = await makeUser("forgot", "hr");
+      const user = await makeUser("forgot", "user");
       await request(app).post("/api/auth/password/forgot").send({ email: user.email }).expect(204);
       await new Promise((r) => setTimeout(r, 50)); // the email isn't awaited
       expect(outbox.length).toBe(before + 1);
@@ -145,7 +146,7 @@ describe.skipIf(!enabled)("security", async () => {
 
   describe("MFA", () => {
     it("is required at sign-in when the tenant requires it, ending with recovery codes", async () => {
-      const user = await makeUser("required", "hr");
+      const user = await makeUser("required", "user");
       await itAgent.patch("/api/settings").send({ mfaPolicy: "required" }).expect(200);
       try {
         const agent = request.agent(app);
@@ -172,30 +173,30 @@ describe.skipIf(!enabled)("security", async () => {
     });
 
     it("accepts each code once, and recovery codes once each", async () => {
-      const user = await makeUser("replay", "it");
+      const user = await makeUser("replay", "tenant_admin");
       const first = request.agent(app);
-      const step = await first.post("/api/auth/it-login").send({ email: user.email, password }).expect(200);
+      const step = await first.post("/api/auth/login").send({ email: user.email, password }).expect(200);
       const used = code(step.body.secret);
       const done = await first.post("/api/auth/mfa/verify").send({ code: used }).expect(200);
       const [recovery] = done.body.recoveryCodes as string[];
 
       // The same code again, on a new sign-in: rejected
       const second = request.agent(app);
-      await second.post("/api/auth/it-login").send({ email: user.email, password }).expect(200);
+      await second.post("/api/auth/login").send({ email: user.email, password }).expect(200);
       await second.post("/api/auth/mfa/verify").send({ code: used }).expect(401);
 
       // Lost phone: a recovery code works once
       const r1 = await second.post("/api/auth/mfa/recover").send({ code: recovery.toUpperCase() }).expect(200);
       expect(r1.body.recoveryCodesLeft).toBe(9);
       const third = request.agent(app);
-      await third.post("/api/auth/it-login").send({ email: user.email, password }).expect(200);
+      await third.post("/api/auth/login").send({ email: user.email, password }).expect(200);
       await third.post("/api/auth/mfa/recover").send({ code: recovery }).expect(401);
     });
 
     it("ends a half-finished sign-in after 5 wrong codes", async () => {
-      const user = await makeUser("guess", "it");
+      const user = await makeUser("guess", "tenant_admin");
       const agent = request.agent(app);
-      const step = await agent.post("/api/auth/it-login").send({ email: user.email, password }).expect(200);
+      const step = await agent.post("/api/auth/login").send({ email: user.email, password }).expect(200);
       for (let i = 0; i < 5; i++) {
         await agent.post("/api/auth/mfa/verify").send({ code: "000000" }).expect(401);
       }
@@ -204,7 +205,7 @@ describe.skipIf(!enabled)("security", async () => {
     });
 
     it("can be turned on and off by users when the tenant leaves it optional", async () => {
-      const user = await makeUser("optional", "hr");
+      const user = await makeUser("optional", "user");
       const agent = request.agent(app);
       await login(user.email, password, agent).expect(200);
       expect((await agent.get("/api/auth/mfa").expect(200)).body).toEqual({
@@ -222,8 +223,8 @@ describe.skipIf(!enabled)("security", async () => {
       expect((await login(user.email).expect(200)).body.email).toBe(user.email);
     });
 
-    it("an IT reset of someone's MFA signs them out", async () => {
-      const user = await makeUser("reset2fa", "hr");
+    it("a tenant admin reset of someone's MFA signs them out", async () => {
+      const user = await makeUser("reset2fa", "user");
       const agent = request.agent(app);
       await login(user.email, password, agent).expect(200);
       await itAgent.post(`/api/users/${user.id}/reset-2fa`).expect(204);
@@ -233,7 +234,7 @@ describe.skipIf(!enabled)("security", async () => {
 
   describe("CSRF", () => {
     it("rejects state-changing requests from another origin, even a sibling subdomain", async () => {
-      const user = await makeUser("csrf", "hr");
+      const user = await makeUser("csrf", "user");
       const agent = request.agent(app);
       await login(user.email, password, agent).expect(200);
       await agent
@@ -252,7 +253,7 @@ describe.skipIf(!enabled)("security", async () => {
 
   describe("NRIC/FIN", () => {
     it("is stored encrypted, shown masked, and revealed only through an audited endpoint", async () => {
-      const user = await makeUser("nric", "hr");
+      const user = await makeUser("nric", "user");
       const agent = request.agent(app);
       await login(user.email, password, agent).expect(200);
       const created = await agent

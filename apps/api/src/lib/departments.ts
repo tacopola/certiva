@@ -1,22 +1,8 @@
-import type { Role } from "./session";
+import type { Permission } from "@certiva/shared";
 
-export type Department = "hr" | "administrative" | "procurement";
+// Display groups for expiry items, and the team setting that gets their reminders
+export type Department = "hr" | "administrative";
 
-// Which roles can use each department.
-// TEMPORARY: for the demo every staff role sees every department.
-// To split them again, set administrative to ["admin"] (and procurement as agreed)
-// here and in frontend/src/lib/departments.ts
-export const DEPARTMENT_ROLES: Record<Department, Role[]> = {
-  hr: ["admin", "hr"],
-  administrative: ["admin", "hr"],
-  procurement: ["admin", "hr"],
-};
-
-export function canAccess(role: Role, department: Department): boolean {
-  return DEPARTMENT_ROLES[department].includes(role);
-}
-
-// Which department owns each kind of expiry item
 type ComplianceKind =
   | "employee_certificate"
   | "company_certificate"
@@ -31,3 +17,18 @@ export const KIND_DEPARTMENT: Record<ComplianceKind, Department> = {
   company_certificate: "administrative",
   equipment_inspection: "administrative",
 };
+
+// What you need to see individual items of each kind
+const KIND_PERMISSION: Record<ComplianceKind, Permission> = {
+  employee_certificate: "records.read",
+  work_pass: "employees.read",
+  passport: "employees.read",
+  company_certificate: "records.read",
+  equipment_inspection: "assets.read",
+};
+
+export const ALL_KINDS = Object.keys(KIND_DEPARTMENT) as ComplianceKind[];
+
+export function canSeeKind(permissions: readonly Permission[], kind: ComplianceKind): boolean {
+  return permissions.includes(KIND_PERMISSION[kind]);
+}

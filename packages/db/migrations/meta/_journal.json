@@ -127,6 +127,20 @@
       "when": 1793462836079,
       "tag": "0017_drop_users_active",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1793468879631,
+      "tag": "0018_roles_and_teams",
+      "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1793468910209,
+      "tag": "0019_drop_users_role",
+      "breakpoints": true
     }
   ]
 }

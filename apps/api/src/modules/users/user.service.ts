@@ -1,9 +1,11 @@
+import { SYSTEM_ROLES } from "@certiva/shared";
 import { BadRequestError, ConflictError, NotFoundError } from "../../lib/errors";
 import type { Actor } from "../../lib/session";
 import * as auditService from "../audit/audit.service";
 import * as authRepository from "../auth/auth.repository";
 import * as authService from "../auth/auth.service";
 import type { RequestContext } from "../auth/auth.service";
+import * as teamRepository from "../teams/team.repository";
 import * as userRepository from "./user.repository";
 import type { CreateUserInput, UpdateUserInput } from "./user.schema";
 
@@ -17,15 +19,27 @@ async function getOrThrow(id: number) {
   return user;
 }
 
-// Block changes that would leave no active IT account
-async function assertNotLastActiveIt(user: userRepository.PublicUser, change: string) {
+// Block changes that would leave the tenant without an active tenant admin
+async function assertNotLastActiveAdmin(user: userRepository.PublicUser, change: string) {
   if (
-    user.role === "it" &&
+    user.role === "tenant_admin" &&
     user.status === "active" &&
-    (await userRepository.countActiveWithRole("it")) <= 1
+    (await userRepository.countActiveWithRole("tenant_admin")) <= 1
   ) {
-    throw new ConflictError(`Can't ${change} the last active IT account`);
+    throw new ConflictError(`Can't ${change} the last active tenant admin`);
   }
+}
+
+// Team ids must be this tenant's teams (RLS hides the rest)
+async function assertTeamsExist(ids: number[] | undefined) {
+  if (!ids?.length) return;
+  const known = new Set((await teamRepository.list()).map((t) => t.id));
+  if (!ids.every((id) => known.has(id))) throw new BadRequestError("Unknown team");
+}
+
+async function teamNames(ids: number[]) {
+  const byId = new Map((await teamRepository.list()).map((t) => [t.id, t.name]));
+  return ids.map((id) => byId.get(id)).join(", ") || "none";
 }
 
 function label(user: { name: string; email: string }) {
@@ -38,13 +52,14 @@ export async function create(actor: Actor, input: CreateUserInput, ctx: RequestC
   if (await userRepository.emailTaken(input.email)) {
     throw new ConflictError("A user with this email already exists");
   }
+  await assertTeamsExist(input.teamIds);
   const user = await userRepository.create({ ...input, status: "invited", passwordHash: null });
   const inviteSent = await authService.sendInvite(user, ctx);
   await auditService.record(actor, {
     action: "user.create",
     entityType: "user",
     entityId: user.id,
-    summary: `Invited ${user.role} ${label(user)}`,
+    summary: `Invited ${label(user)} as ${SYSTEM_ROLES[user.role].name}`,
   });
   return { ...user, inviteSent };
 }
@@ -64,21 +79,31 @@ export async function resendInvite(actor: Actor, id: number, ctx: RequestContext
 
 export async function update(actor: Actor, id: number, input: UpdateUserInput) {
   const existing = await getOrThrow(id);
-  const roleChanged = input.role !== undefined && input.role !== existing.role;
+  const { role, teamIds, ...fields } = input;
+  const roleChanged = role !== undefined && role !== existing.role;
   if (roleChanged) {
     if (id === actor.id) throw new BadRequestError("You can't change your own role");
-    await assertNotLastActiveIt(existing, "change the role of");
+    await assertNotLastActiveAdmin(existing, "change the role of");
   }
-  if (input.email && (await userRepository.emailTaken(input.email, id))) {
+  if (fields.email && (await userRepository.emailTaken(fields.email, id))) {
     throw new ConflictError("A user with this email already exists");
   }
-  const user = (await userRepository.update(id, input))!;
-  // A new role means new permissions: sign them in again
-  if (roleChanged) await authRepository.deleteUserSessions(id);
+  await assertTeamsExist(teamIds);
+  if (Object.keys(fields).length) await userRepository.update(id, fields);
+  if (roleChanged) {
+    await userRepository.setRole(id, role);
+    // A new role means new permissions: sign them in again
+    await authRepository.deleteUserSessions(id);
+  }
+  if (teamIds) await userRepository.setTeams(id, [...new Set(teamIds)]);
+  const user = (await userRepository.findById(id))!;
 
   const changes = (["name", "email", "role"] as const)
     .filter((k) => input[k] !== undefined && input[k] !== existing[k])
     .map((k) => `${k} ${existing[k]} → ${user[k]}`);
+  if (teamIds && user.teamIds.join() !== existing.teamIds.join()) {
+    changes.push(`teams ${await teamNames(existing.teamIds)} → ${await teamNames(user.teamIds)}`);
+  }
   if (changes.length) {
     await auditService.record(actor, {
       action: "user.update",
@@ -95,7 +120,7 @@ export async function setActive(actor: Actor, id: number, active: boolean) {
   const existing = await getOrThrow(id);
   if (!active) {
     if (id === actor.id) throw new BadRequestError("You can't deactivate your own account");
-    await assertNotLastActiveIt(existing, "deactivate");
+    await assertNotLastActiveAdmin(existing, "deactivate");
   }
   // An invited account stays invited when reactivated: it still needs a password
   const hasPassword = Boolean((await userRepository.findByIdWithSecret(id))?.passwordHash);
@@ -130,13 +155,13 @@ export async function sendPasswordReset(actor: Actor, id: number, ctx: RequestCo
 export async function remove(actor: Actor, id: number) {
   const existing = await getOrThrow(id);
   if (id === actor.id) throw new BadRequestError("You can't delete your own account");
-  await assertNotLastActiveIt(existing, "delete");
+  await assertNotLastActiveAdmin(existing, "delete");
   await userRepository.remove(id);
   await auditService.record(actor, {
     action: "user.delete",
     entityType: "user",
     entityId: id,
-    summary: `Deleted ${existing.role} account ${label(existing)}`,
+    summary: `Deleted the account of ${label(existing)}`,
   });
 }
 

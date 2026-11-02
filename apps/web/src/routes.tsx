@@ -1,8 +1,7 @@
 import { Navigate, Route, Routes } from "react-router";
 import { AppLayout } from "@/layouts/AppLayout";
 import { DepartmentLayout } from "@/layouts/DepartmentLayout";
-import { ItLayout } from "@/layouts/ItLayout";
-import { RequireDepartment } from "@/features/auth/components/RequireDepartment";
+import { RequirePermission } from "@/features/auth/components/RequirePermission";
 import { LoginPage } from "@/features/auth/LoginPage";
 import { ForgotPasswordPage } from "@/features/auth/ForgotPasswordPage";
 import { SetPasswordPage } from "@/features/auth/SetPasswordPage";
@@ -23,7 +22,7 @@ import { ProjectsPage } from "@/features/projects/ProjectsPage";
 import { EquipmentPage } from "@/features/equipment/EquipmentPage";
 import { ProcurementPage } from "@/features/procurement/ProcurementPage";
 import { CATEGORIES, type ProcurementCategory } from "@/features/procurement/api";
-import { ItOverviewPage } from "@/features/it/ItOverviewPage";
+import { SettingsPage } from "@/features/settings/SettingsPage";
 import { UsersPage } from "@/features/users/UsersPage";
 import { AuditLogPage } from "@/features/audit/AuditLogPage";
 
@@ -60,7 +59,13 @@ const LEGACY_REDIRECTS: Record<string, string> = {
   "/worker-certificates": "/hr/worker-certificates",
   "/company-certificates": "/administrative/company-certificates",
   "/certification-types": "/administrative/certification-types",
-  "/users": "/it/users",
+  "/users": "/settings/users",
+  // The IT portal became the tenant admin's "Users & settings" (Phase 4)
+  "/it": "/settings",
+  "/it/users": "/settings/users",
+  "/it/audit-log": "/settings/audit-log",
+  "/it/account": "/account",
+  "/it/login": "/login",
   "/administrative/machines": "/administrative/equipment",
   "/renewals": "/hr/renewals",
   "/hr/work-passes": "/hr/worker-work-passes",
@@ -70,7 +75,6 @@ export function AppRoutes() {
   return (
     <Routes>
       <Route path="/login" element={<LoginPage />} />
-      <Route path="/it/login" element={<LoginPage portal="it" />} />
       {/* Emailed links and "forgot password": no session needed */}
       <Route path="/forgot-password" element={<ForgotPasswordPage />} />
       <Route path="/reset-password" element={<SetPasswordPage mode="reset" />} />
@@ -78,20 +82,34 @@ export function AppRoutes() {
 
       <Route element={<AppLayout />}>
         <Route index element={<OverviewPage />} />
-        <Route path="/calendar" element={<CalendarPage />} />
-        <Route path="/reminders" element={<ReminderLogPage />} />
+        <Route
+          path="/calendar"
+          element={
+            <RequirePermission permission="records.read">
+              <CalendarPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="/reminders"
+          element={
+            <RequirePermission permission="records.read">
+              <ReminderLogPage />
+            </RequirePermission>
+          }
+        />
         <Route path="/account" element={<AccountSecurityPage />} />
 
         <Route
           path="/hr"
           element={
-            <RequireDepartment department="hr">
+            <RequirePermission permission="employees.read">
               <DepartmentLayout
                 title="Human Resource"
                 description="Employees, work passes, passports and employee certifications."
                 tabs={HR_TABS}
               />
-            </RequireDepartment>
+            </RequirePermission>
           }
         >
           <Route index element={<Navigate to="employees" replace />} />
@@ -136,13 +154,13 @@ export function AppRoutes() {
         <Route
           path="/administrative"
           element={
-            <RequireDepartment department="administrative">
+            <RequirePermission permission="records.read">
               <DepartmentLayout
                 title="Administrative"
                 description="Company-wide certificates, the certification catalog, projects and equipment / machines."
                 tabs={ADMINISTRATIVE_TABS}
               />
-            </RequireDepartment>
+            </RequirePermission>
           }
         >
           <Route index element={<Navigate to="all-certificates" replace />} />
@@ -160,13 +178,13 @@ export function AppRoutes() {
         <Route
           path="/procurement"
           element={
-            <RequireDepartment department="procurement">
+            <RequirePermission permission="procurement.read">
               <DepartmentLayout
                 title="Procurement"
                 description="Material and service purchases by trade, from request to delivery."
                 tabs={PROCUREMENT_TABS}
               />
-            </RequireDepartment>
+            </RequirePermission>
           }
         >
           <Route index element={<Navigate to="architectural" replace />} />
@@ -174,14 +192,33 @@ export function AppRoutes() {
             <Route key={c} path={c} element={<ProcurementPage category={c} />} />
           ))}
         </Route>
+
+        <Route
+          path="/settings"
+          element={
+            <RequirePermission permission="settings.manage">
+              <SettingsPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="/settings/users"
+          element={
+            <RequirePermission permission="users.manage">
+              <UsersPage />
+            </RequirePermission>
+          }
+        />
+        <Route
+          path="/settings/audit-log"
+          element={
+            <RequirePermission permission="audit.read">
+              <AuditLogPage />
+            </RequirePermission>
+          }
+        />
       </Route>
 
-      <Route path="/it" element={<ItLayout />}>
-        <Route index element={<ItOverviewPage />} />
-        <Route path="users" element={<UsersPage />} />
-        <Route path="audit-log" element={<AuditLogPage />} />
-        <Route path="account" element={<AccountSecurityPage />} />
-      </Route>
 
       {Object.entries(LEGACY_REDIRECTS).map(([from, to]) => (
         <Route key={from} path={from} element={<Navigate to={to} replace />} />

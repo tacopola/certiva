@@ -6,11 +6,14 @@ import { StatCard } from "@/components/shared/StatCard";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { useAuditLog } from "@/features/audit/api";
 import { AuditTable } from "@/features/audit/components/AuditTable";
-import { MfaPolicyCard } from "@/features/settings/MfaPolicyCard";
+import { TeamsCard } from "@/features/teams/TeamsCard";
 import { ROLE_LABELS, useUsers } from "@/features/users/api";
+import { MfaPolicyCard } from "./MfaPolicyCard";
+import { ReminderRoutingCard } from "./ReminderRoutingCard";
 import { formatDateTime } from "@/lib/format";
 
-export function ItOverviewPage() {
+// The tenant admin's area: accounts, teams, settings and recent activity
+export function SettingsPage() {
   const users = useUsers();
   const recent = useAuditLog({ limit: 8, offset: 0 });
   const failed = useAuditLog({ action: "auth.login_failed", limit: 1, offset: 0 });
@@ -26,8 +29,8 @@ export function ItOverviewPage() {
   return (
     <>
       <PageHeader
-        title="IT overview"
-        description="Accounts and access for the OTCBC Certification Tracker."
+        title="Users & settings"
+        description="Accounts, teams, sign-in policy and recent activity."
       />
       <main className="flex-1 space-y-6 px-8 py-6">
         {users.isError && <LoadError error={users.error} />}
@@ -39,8 +42,8 @@ export function ItOverviewPage() {
                 label="Accounts"
                 value={list.length}
                 icon={Users}
-                hint={(["admin", "hr", "it"] as const)
-                  .map((r) => `${list.filter((u) => u.role === r).length} ${r.toUpperCase()}`)
+                hint={(Object.keys(ROLE_LABELS) as (keyof typeof ROLE_LABELS)[])
+                  .map((r) => `${list.filter((u) => u.role === r).length} ${ROLE_LABELS[r]}`)
                   .join(" · ")}
               />
               <StatCard label="Active" value={active.length} icon={UserCheck} tone="success" />
@@ -59,7 +62,11 @@ export function ItOverviewPage() {
               />
             </div>
 
-            <MfaPolicyCard />
+            <div className="grid gap-6 xl:grid-cols-2">
+              <MfaPolicyCard />
+              <ReminderRoutingCard />
+            </div>
+            <TeamsCard />
 
             <div className="grid gap-6 xl:grid-cols-3">
               <Card>
@@ -69,7 +76,7 @@ export function ItOverviewPage() {
                     <CardDescription>Last time each account signed in.</CardDescription>
                   </div>
                   <Link
-                    to="/it/users"
+                    to="/settings/users"
                     className="text-sm font-semibold text-primary hover:underline"
                   >
                     Manage →
@@ -105,7 +112,7 @@ export function ItOverviewPage() {
                     <CardDescription>Latest audit log entries.</CardDescription>
                   </div>
                   <Link
-                    to="/it/audit-log"
+                    to="/settings/audit-log"
                     className="text-sm font-semibold text-primary hover:underline"
                   >
                     Full log →

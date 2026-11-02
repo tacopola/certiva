@@ -26,11 +26,13 @@ import { useRowSelection } from "@/lib/useRowSelection";
 import { useAction } from "@/lib/useAction";
 import { formatDateTime } from "@/lib/format";
 import { useSessionUser, type Role } from "@/features/auth/api";
+import { useTeams, type Team } from "@/features/teams/api";
 import {
   createUser,
   deleteUser,
   resendInvite,
   resetUserTwoFactor,
+  ROLE_HINTS,
   ROLE_LABELS,
   sendPasswordReset,
   setUserActive,
@@ -39,7 +41,7 @@ import {
   type UserAccount,
 } from "../api";
 
-const emptyForm = { name: "", email: "", role: "hr" as Role };
+const emptyForm = { name: "", email: "", role: "user" as Role, teamIds: [] as number[] };
 
 function RoleSelect({
   id,
@@ -59,7 +61,7 @@ function RoleSelect({
       </SelectTrigger>
       <SelectContent>
         {Object.entries(ROLE_LABELS).map(([role, label]) => (
-          <SelectItem key={role} value={role}>
+          <SelectItem key={role} value={role} title={ROLE_HINTS[role as Role]}>
             {label}
           </SelectItem>
         ))}
@@ -68,9 +70,41 @@ function RoleSelect({
   );
 }
 
-// IT manages accounts here: create, edit, deactivate, reset, delete
+// Teams only route reminders, so any role can be in any team
+function TeamPicker({
+  teams,
+  value,
+  onChange,
+}: {
+  teams: Team[];
+  value: number[];
+  onChange: (ids: number[]) => void;
+}) {
+  if (teams.length === 0) return <span className="text-xs text-muted-foreground">No teams yet</span>;
+  return (
+    <div className="flex flex-wrap gap-x-4 gap-y-1">
+      {teams.map((t) => (
+        <label key={t.id} className="flex items-center gap-1.5 text-sm">
+          <input
+            type="checkbox"
+            checked={value.includes(t.id)}
+            onChange={(e) =>
+              onChange(e.target.checked ? [...value, t.id] : value.filter((id) => id !== t.id))
+            }
+          />
+          {t.name}
+        </label>
+      ))}
+    </div>
+  );
+}
+
+// Tenant admins manage accounts here: invite, edit, deactivate, reset, delete
 export function UsersTable({ users }: { users: UserAccount[] }) {
   const me = useSessionUser();
+  const teams = useTeams().data ?? [];
+  const teamNames = (ids: number[]) =>
+    teams.filter((t) => ids.includes(t.id)).map((t) => t.name).join(", ") || "—";
   const action = useAction("users");
   const { isPending, error } = action;
   const [form, setForm] = useState(emptyForm);
@@ -97,7 +131,8 @@ export function UsersTable({ users }: { users: UserAccount[] }) {
       sheet("User accounts", selection.rowsToExport(users, filtered, keyOf), [
         { header: "Name", value: (u) => u.name, width: 24 },
         { header: "Email", value: (u) => u.email, width: 30 },
-        { header: "Role", value: (u) => ROLE_LABELS[u.role], width: 24 },
+        { header: "Role", value: (u) => ROLE_LABELS[u.role], width: 16 },
+        { header: "Teams", value: (u) => teamNames(u.teamIds), width: 24 },
         { header: "Status", value: (u) => STATUS_LABELS[u.status] },
         { header: "Two-factor", value: (u) => (u.totpEnabled ? "On" : "Off"), width: 16 },
         {
@@ -131,7 +166,7 @@ export function UsersTable({ users }: { users: UserAccount[] }) {
 
   function startEdit(u: UserAccount) {
     setEditingId(u.id);
-    setEditForm({ name: u.name, email: u.email, role: u.role });
+    setEditForm({ name: u.name, email: u.email, role: u.role, teamIds: u.teamIds });
   }
 
   return (
@@ -140,9 +175,9 @@ export function UsersTable({ users }: { users: UserAccount[] }) {
         <CardHeader>
           <CardTitle>Provision an account</CardTitle>
           <CardDescription>
-            Admin accounts use the Administrative department, HR accounts the Human Resource
-            department. IT accounts can only use this portal. The person gets an email to choose
-            their own password.
+            Tenant admins can do everything, including managing users and settings. Users work
+            with the records. Viewers see the dashboard totals only. Teams decide who gets
+            reminders. The person gets an email to choose their own password.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -174,6 +209,14 @@ export function UsersTable({ users }: { users: UserAccount[] }) {
                 onChange={(role) => setForm({ ...form, role })}
               />
             </div>
+            <div className="flex flex-col gap-1.5">
+              <span className="text-sm font-medium">Teams</span>
+              <TeamPicker
+                teams={teams}
+                value={form.teamIds}
+                onChange={(teamIds) => setForm({ ...form, teamIds })}
+              />
+            </div>
             <Button type="submit" disabled={isPending}>
               Send invite
             </Button>
@@ -202,9 +245,11 @@ export function UsersTable({ users }: { users: UserAccount[] }) {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All roles</SelectItem>
-                <SelectItem value="admin">Admin</SelectItem>
-                <SelectItem value="hr">HR</SelectItem>
-                <SelectItem value="it">IT</SelectItem>
+                {Object.entries(ROLE_LABELS).map(([role, label]) => (
+                  <SelectItem key={role} value={role}>
+                    {label}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
             <Select value={statusFilter} onValueChange={setStatusFilter}>
@@ -238,6 +283,7 @@ export function UsersTable({ users }: { users: UserAccount[] }) {
                 <SelectAllHead selection={selection} />
                 <TableHead>Account</TableHead>
                 <TableHead>Role</TableHead>
+                <TableHead>Teams</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead>Last sign-in</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
@@ -246,7 +292,7 @@ export function UsersTable({ users }: { users: UserAccount[] }) {
             <TableBody>
               {filtered.length === 0 && (
                 <TableRow>
-                  <TableCell colSpan={6} className="py-8 text-center text-muted-foreground">
+                  <TableCell colSpan={7} className="py-8 text-center text-muted-foreground">
                     No accounts match this filter.
                   </TableCell>
                 </TableRow>
@@ -277,6 +323,13 @@ export function UsersTable({ users }: { users: UserAccount[] }) {
                           onChange={(role) => setEditForm({ ...editForm, role })}
                         />
                       </TableCell>
+                      <TableCell>
+                        <TeamPicker
+                          teams={teams}
+                          value={editForm.teamIds}
+                          onChange={(teamIds) => setEditForm({ ...editForm, teamIds })}
+                        />
+                      </TableCell>
                       <TableCell colSpan={2} />
                       <TableCell className="space-x-2 text-right">
                         <Button
@@ -288,7 +341,9 @@ export function UsersTable({ users }: { users: UserAccount[] }) {
                                 updateUser(u.id, {
                                   name: editForm.name,
                                   email: editForm.email,
-                                  role: editForm.role,
+                                  teamIds: editForm.teamIds,
+                                  // Your own role can't change
+                                  ...(isMe ? {} : { role: editForm.role }),
                                 }),
                               () => setEditingId(null)
                             )
@@ -316,6 +371,7 @@ export function UsersTable({ users }: { users: UserAccount[] }) {
                       <p className="text-xs text-muted-foreground">{u.email}</p>
                     </TableCell>
                     <TableCell className="text-muted-foreground">{ROLE_LABELS[u.role]}</TableCell>
+                    <TableCell className="text-muted-foreground">{teamNames(u.teamIds)}</TableCell>
                     <TableCell>
                       <Badge variant={u.status === "active" ? "success" : "secondary"}>
                         {STATUS_LABELS[u.status]}

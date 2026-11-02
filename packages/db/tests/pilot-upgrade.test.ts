@@ -56,7 +56,8 @@ const KEYS = {
 const PILOT_DATA = `
   insert into users (name, email, password_hash, role, totp_secret, totp_enabled)
     values ('Ada', 'ada@pilot.test', 'hash', 'admin', null, false),
-           ('Ivan', 'ivan@pilot.test', 'hash', 'it', '${legacyEncrypt(TOTP_SECRET)}', true);
+           ('Ivan', 'ivan@pilot.test', 'hash', 'it', '${legacyEncrypt(TOTP_SECRET)}', true),
+           ('Hana', 'hana@pilot.test', 'hash', 'hr', null, false);
   insert into projects (code, name) values ('P1', 'Site one'), ('P2', 'Site two');
   insert into employees (name, employee_type, work_pass_type, nric_fin, work_pass_expiry, passport_expiry)
     values ('Raj', 'worker', 'work_permit', 'G1234567X', '2026-01-01', '2027-01-01'),
@@ -158,6 +159,23 @@ describe.skipIf(!ownerUrl)("pilot upgrade", () => {
       expect(fieldCipher(KEYS.MFA_ENCRYPTION_KEY).decrypt(ivan.rows[0].totp_secret, totpContext(1))).toBe(
         TOTP_SECRET
       );
+
+      // Roles and teams (0018): it -> Tenant admin; admin and hr -> User in their team
+      const access = await pool.query(`
+        select u.email, r.key as role, coalesce(string_agg(t.name, ','), '') as teams
+        from users u
+        join user_roles ur on ur.user_id = u.id join roles r on r.id = ur.role_id
+        left join team_members tm on tm.user_id = u.id left join teams t on t.id = tm.team_id
+        group by u.email, r.key order by u.email`);
+      expect(access.rows).toEqual([
+        { email: "ada@pilot.test", role: "user", teams: "Administrative" },
+        { email: "hana@pilot.test", role: "user", teams: "HR" },
+        { email: "ivan@pilot.test", role: "tenant_admin", teams: "" },
+      ]);
+      const routing = await pool.query(`
+        select e.name as employee_team, c.name as company_team from tenant_settings s
+        join teams e on e.id = s.employee_team_id join teams c on c.id = s.company_team_id`);
+      expect(routing.rows).toEqual([{ employee_team: "HR", company_team: "Administrative" }]);
 
       // Deleting a site only clears the reference, never tenant_id
       await pool.query("delete from projects where id = 1");

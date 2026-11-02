@@ -1,7 +1,7 @@
 # Certiva: migration plan
 
 > Target: [target-architecture.md](target-architecture.md). Current state and decisions: [audit.md](audit.md) (decisions in §11).
-> Status: **Phases 0, 1 and 3 done (2026-11-01). Next: Phase 4.**
+> Status: **Phases 0, 1, 3 and 4 done (2026-11-02). Next: Phase 5.**
 > Order changed (2026-11-01): 3 → 4 → 5 come before 2, because the service admin app (5) needs invites and MFA (3) and the new roles (4). Phase 2 only matters with several servers, and must land before Phase 7.
 
 ## Scope
@@ -239,15 +239,14 @@ Only `apps/api`, `apps/web` and `packages/db` are created in Phase 0. `apps/work
 - The plaintext `nric_fin` column stays (always NULL) until a contract migration in Phase D.
 - NRIC/FIN:
   - Checksums are verified for S/T/F/G. M-series FINs are format-checked only.
-  - Reveal is limited to the HR department until Phase 4's `employees.read_sensitive`.
+  - Reveal needs `employees.read_sensitive` (Phase 4).
 - Login protection: lockout per account is in Postgres. Per-IP limits stay at the edge (Phase D).
 - Email:
   - Without `RESEND_API_KEY`, emails are printed to the console (development).
   - Tests route every email to an outbox and fail on any network call.
   - "Forgot password" doesn't wait for the email, so response time doesn't reveal whether an account exists.
 - Still to do in later phases:
-  - The CLI `create-it` / `create-admin` still set a password (operator bootstrap) until Phase 5.
-  - Reminder recipients are still all admin and HR users until Phase 4's teams.
+  - The CLI `create-user` still sets a password (operator bootstrap) until Phase 5.
 - Tests: 76 API (12 in `tests/security.test.ts`) and 6 DB. Two mutations were checked to make sure tests fail: the replay check and server-side logout.
 
 ---
@@ -283,6 +282,28 @@ Only `apps/api`, `apps/web` and `packages/db` are created in Phase 0. `apps/work
 
 **Rollback.** Revert, then `pnpm db:reset`.
 
+**As built (2026-11-02).**
+- `packages/shared` holds `PERMISSIONS`, `ROLE_KEYS` and `SYSTEM_ROLES`. System role permissions live in code, not in `roles`, so a new permission reaches every tenant without a data migration. `roles.permissions` is added with custom roles.
+- Added `employees.read_sensitive` (NRIC/FIN reveal) for tenant admins and users.
+- Migrations:
+  - `0018` adds `roles`, `user_roles` (one role per user for now: `user_id` is the key), `teams`, `team_members` (all with RLS and composite FKs).
+  - It also adds `tenant_settings.employee_team_id` and `company_team_id` (`ON DELETE SET NULL (col)`).
+  - Backfill: system roles for every tenant; `it` → Tenant admin, `admin`/`hr` → User; teams "HR" and "Administrative" for every tenant, with members and routing set.
+  - `0019` drops `users.role` and the `role` enum (contract in the same phase, like `0017`: nothing is deployed).
+- Anything that creates a tenant inserts `systemRoleRows()` from `@certiva/db/roles` (seed, test helper; Phase 5's tenant creation).
+- Every route has `requirePermission`. `app.ts` exports `MODULES`; `tests/routes.test.ts` fails on any route without one.
+- One sign-in page for all roles (`/api/auth/it-login` removed). MFA is required for `tenant_admin`.
+- Web: the IT portal became "Users & settings" (`/settings`, `/settings/users`, `/settings/audit-log`) inside the main app; old `/it/*` URLs redirect. The sidebar and pages follow `me.permissions` (cosmetic).
+- Reminder routing: employee certificates, work passes and passports go to `employee_team_id`; company certificates and equipment to `company_team_id`. With no team, every active user whose role has `records.read` (never viewers). Team members also need `records.read`.
+- Viewer: the Overview summary returns totals for every kind but `attention` (named items) only for kinds the user can see. Overview has an Excel export of the totals.
+- Agreed differences from the pilot:
+  - IT (tenant admins) gains the main app.
+  - Certification types are managed by tenant admins only (`compliance_types.manage`, target §6.2). Users can still read them.
+  - Deletes still need the module's write permission; `data.delete` arrives with soft delete (Phase 7).
+  - Last-admin protection can only trigger for someone acting on another account, i.e. a service admin (Phase 5); a tenant admin already can't demote or suspend themselves.
+- Fixed on the way: `PATCH /api/certification-types/:id` with an empty body returned 500 (now 400).
+- Tests: 85 API (role × route matrix over every route in `tests/roles.test.ts`, route lint, team routing, viewer, last-admin) and 6 DB (pilot-upgrade checks the role and team mapping). Mutations checked: a route without a permission, ignoring the team setting, removing the last-admin check.
+
 ---
 
 ## Phase 5: Service admin app and tenant lifecycle (core)
@@ -295,7 +316,7 @@ Only `apps/api`, `apps/web` and `packages/db` are created in Phase 0. `apps/work
 - **Create tenant** in one transaction (target §7.1). Starter packs come in Phase 7.
 - Suspend and reactivate, which revokes sessions.
 - Invite or manage the users of any tenant.
-- A bootstrap CLI for the first platform admin replaces `create-it` and `reset-2fa`.
+- A bootstrap CLI for the first platform admin replaces `create-user` and `reset-2fa`.
 
 **Migrations.** `platform_admins`, `platform_sessions`; `tenants.status`; `audit_logs.actor_type`.
 

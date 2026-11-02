@@ -1,10 +1,9 @@
 import { Router } from "express";
-import { requireRole } from "../../middleware/auth.middleware";
-import { STAFF_ROLES } from "../../lib/session";
+import { requirePermission } from "../../middleware/auth.middleware";
 import * as notificationController from "./notification.controller";
 
 const router = Router();
-router.use(requireRole(...STAFF_ROLES));
+router.use(requirePermission("records.read"));
 
 router.get("/log", notificationController.listLog);
 

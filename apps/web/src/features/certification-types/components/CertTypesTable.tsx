@@ -15,6 +15,7 @@ import { SelectAllHead, SelectRowCell } from "@/components/shared/SelectionCells
 import { downloadReport, sheet } from "@/lib/report";
 import { useRowSelection } from "@/lib/useRowSelection";
 import { useAction } from "@/lib/useAction";
+import { can, useSessionUser } from "@/features/auth/api";
 import { createCertType, updateCertType, deleteCertType, type CertType } from "../api";
 
 type CertTypeForm = { name: string; issuingBody: string; validityMonths: string };
@@ -24,6 +25,8 @@ function toInput(f: CertTypeForm) {
 }
 
 export function CertTypesTable({ certTypes }: { certTypes: CertType[] }) {
+  // Tenant admins manage the catalog; users see it (the API enforces this)
+  const canManage = can(useSessionUser(), "compliance_types.manage");
   const { run, isPending, error } = useAction("certTypes");
   const [form, setForm] = useState<CertTypeForm>({ name: "", issuingBody: "", validityMonths: "" });
   const [editingId, setEditingId] = useState<number | null>(null);
@@ -77,42 +80,44 @@ export function CertTypesTable({ certTypes }: { certTypes: CertType[] }) {
 
   return (
     <div className="space-y-4">
-      <form
-        onSubmit={handleAdd}
-        className="flex flex-wrap items-end gap-3 border-b border-border pb-4"
-      >
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="ct-name">Name</Label>
-          <Input
-            id="ct-name"
-            required
-            value={form.name}
-            onChange={(e) => setForm({ ...form, name: e.target.value })}
-          />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="ct-issuer">Issuing body</Label>
-          <Input
-            id="ct-issuer"
-            value={form.issuingBody}
-            onChange={(e) => setForm({ ...form, issuingBody: e.target.value })}
-          />
-        </div>
-        <div className="flex flex-col gap-1.5">
-          <Label htmlFor="ct-validity">Validity (months)</Label>
-          <Input
-            id="ct-validity"
-            type="number"
-            min={1}
-            required
-            value={form.validityMonths}
-            onChange={(e) => setForm({ ...form, validityMonths: e.target.value })}
-          />
-        </div>
-        <Button type="submit" disabled={isPending}>
-          Add type
-        </Button>
-      </form>
+      {canManage && (
+        <form
+          onSubmit={handleAdd}
+          className="flex flex-wrap items-end gap-3 border-b border-border pb-4"
+        >
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="ct-name">Name</Label>
+            <Input
+              id="ct-name"
+              required
+              value={form.name}
+              onChange={(e) => setForm({ ...form, name: e.target.value })}
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="ct-issuer">Issuing body</Label>
+            <Input
+              id="ct-issuer"
+              value={form.issuingBody}
+              onChange={(e) => setForm({ ...form, issuingBody: e.target.value })}
+            />
+          </div>
+          <div className="flex flex-col gap-1.5">
+            <Label htmlFor="ct-validity">Validity (months)</Label>
+            <Input
+              id="ct-validity"
+              type="number"
+              min={1}
+              required
+              value={form.validityMonths}
+              onChange={(e) => setForm({ ...form, validityMonths: e.target.value })}
+            />
+          </div>
+          <Button type="submit" disabled={isPending}>
+            Add type
+          </Button>
+        </form>
+      )}
       <div className="flex items-center justify-between gap-3">
         <div>{error && <p className="text-sm text-destructive">{error}</p>}</div>
         <DownloadButton
@@ -179,17 +184,21 @@ export function CertTypesTable({ certTypes }: { certTypes: CertType[] }) {
                 <TableCell className="text-muted-foreground">{ct.issuingBody ?? "—"}</TableCell>
                 <TableCell className="text-muted-foreground">{ct.validityMonths} months</TableCell>
                 <TableCell className="space-x-2 text-right">
-                  <Button size="sm" variant="soft" onClick={() => startEdit(ct)}>
-                    Edit
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="soft-destructive"
-                    disabled={isPending}
-                    onClick={() => handleDelete(ct.id)}
-                  >
-                    Delete
-                  </Button>
+                  {canManage && (
+                    <>
+                      <Button size="sm" variant="soft" onClick={() => startEdit(ct)}>
+                        Edit
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="soft-destructive"
+                        disabled={isPending}
+                        onClick={() => handleDelete(ct.id)}
+                      >
+                        Delete
+                      </Button>
+                    </>
+                  )}
                 </TableCell>
               </TableRow>
             )

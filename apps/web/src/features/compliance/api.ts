@@ -30,7 +30,7 @@ interface Tally {
   expired: number;
 }
 
-interface ComplianceSummary {
+export interface ComplianceSummary {
   counts: { employees: number; activeProjects?: number; equipment?: number };
   departments: (Tally & { department: Department })[];
   byKind: (Tally & { kind: ComplianceKind })[];

@@ -1,10 +1,9 @@
 import { Router } from "express";
-import { requireRole } from "../../middleware/auth.middleware";
+import { requirePermission } from "../../middleware/auth.middleware";
 import * as userController from "./user.controller";
 
-// Only IT manages accounts
 const router = Router();
-router.use(requireRole("it"));
+router.use(requirePermission("users.manage"));
 
 router.get("/", userController.list);
 router.post("/", userController.create);

@@ -25,15 +25,17 @@ docker compose up -d                       # Postgres 16 on localhost:5432 (dbs:
 cp packages/db/.env.example packages/db/.env
 cp apps/api/.env.example apps/api/.env     # set MFA_ENCRYPTION_KEY and PII_ENCRYPTION_KEY: openssl rand -base64 32 (two different keys)
 pnpm db:migrate                            # as the owner; creates tenant "pilot"
-pnpm db:seed                               # adds tenant "demo" and sample certification types
-pnpm --filter @certiva/api create-it -- pilot "Full Name" it@example.com 'a-long-password-12+'
+pnpm db:seed                               # adds tenant "demo", system roles and sample certification types
+pnpm --filter @certiva/api create-user -- tenant_admin pilot "Full Name" admin@example.com 'a-long-password-12+'
 pnpm dev
 ```
 
 Open a tenant by its subdomain: http://pilot.certiva.localhost:5173 or http://demo.certiva.localhost:5173.
 Chrome, Edge and Firefox resolve `*.localhost` to your machine with no DNS or hosts-file setup. Plain `localhost:5173` has no tenant, so the API answers "Unknown tenant".
 
-Signing in: IT accounts always set up two-factor sign-in (scan the QR with Google or Microsoft Authenticator). Admin and HR accounts do so when IT sets two-factor to "required", or from the shield icon in the sidebar. Other accounts are invited from IT → User accounts. Without `RESEND_API_KEY`, invite and reset emails, links included, are printed in the API's console.
+Roles: **Tenant admin** (everything, plus Users & settings and the audit log), **User** (works with the records) and **Viewer** (dashboard totals only, with export). Teams (e.g. HR, Administrative) only decide who gets reminder emails; set them under Users & settings.
+
+Signing in: tenant admins always set up two-factor sign-in (scan the QR with Google or Microsoft Authenticator). Users and viewers do so when a tenant admin sets two-factor to "required", or from the shield icon in the sidebar. Other accounts are invited from Users & settings → User accounts. Without `RESEND_API_KEY`, invite and reset emails, links included, are printed in the API's console.
 
 If your Postgres volume predates Phase 1, `docker/postgres-init.sql` never ran for it. Run `pnpm db:reset`, which **deletes local data**, or create the role by hand:
 `docker compose exec postgres psql -U certiva -c "CREATE ROLE certiva_app LOGIN NOBYPASSRLS PASSWORD 'certiva_app'"`.
@@ -48,7 +50,7 @@ If your Postgres volume predates Phase 1, `docker/postgres-init.sql` never ran f
 | `pnpm db:generate` | New migration after editing `packages/db/src/schema/*`. New tenant tables must call `enable_tenant_rls()` in their migration |
 | `pnpm db:migrate` / `pnpm db:seed` | Migrate / seed as the owner (`packages/db/.env`). Migrate then runs the data steps (encrypt NRIC/FIN, re-encrypt pilot TOTP secrets), which need the API's keys when there is data to convert |
 | `pnpm db:reset` | **Deletes the local database volume**, then migrates and seeds again |
-| `pnpm --filter @certiva/api <script> -- <tenant> …` | `create-it`, `create-admin`, `reset-2fa`; `check-expiry` runs every tenant |
+| `pnpm --filter @certiva/api <script> -- …` | `create-user <tenant_admin\|user\|viewer> <tenant> …`, `reset-2fa <tenant> <email>`; `check-expiry` runs every tenant |
 
 Database tests:
 

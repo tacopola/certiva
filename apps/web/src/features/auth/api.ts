@@ -1,14 +1,19 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import type { Permission, RoleKey } from "@certiva/shared";
 import { api, ApiError } from "@/lib/api";
 
-export type Role = "admin" | "hr" | "it";
+export type Role = RoleKey;
 
 export interface CurrentUser {
   id: number;
   name: string;
   email: string;
   role: Role;
+  // Only hides what you can't do; the API is what checks
+  permissions: Permission[];
 }
+
+export const can = (user: CurrentUser, permission: Permission) => user.permissions.includes(permission);
 
 // After the password, when the account uses MFA: enter the code, or scan the QR first
 export type TwoFactorStep = { step: "verify" } | { step: "setup"; qr: string; secret: string };
@@ -59,9 +64,8 @@ export function useAuthActions() {
     return result;
   }
   return {
-    // Main app (admin, hr) and IT portal: password first
+    // Password first
     login: (email: string, password: string) => passwordStep("/auth/login", email, password),
-    itLogin: (email: string, password: string) => passwordStep("/auth/it-login", email, password),
     // Then the authenticator code, or a recovery code. The caller calls finish()
     // once any recovery codes have been shown
     verifyCode: (code: string) => api<VerifiedUser>("/auth/mfa/verify", { method: "POST", body: { code } }),

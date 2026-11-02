@@ -5,10 +5,11 @@ import { PageHeader } from "@/components/shared/PageHeader";
 import { LoadError, TableSkeleton } from "@/components/shared/PageSkeletons";
 import { StatCard } from "@/components/shared/StatCard";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { useSessionUser } from "@/features/auth/api";
+import { DownloadButton } from "@/components/shared/DownloadButton";
+import { can, useSessionUser } from "@/features/auth/api";
 import { formatMoney, useProcurementSummary } from "@/features/procurement/api";
-import { canAccess } from "@/lib/departments";
-import { useComplianceSummary } from "./api";
+import { downloadReport, sheet } from "@/lib/report";
+import { useComplianceSummary, type ComplianceSummary } from "./api";
 import { ComplianceItemsTable } from "./components/ComplianceItemsTable";
 import { DEPARTMENT_LABELS, KIND_DEPARTMENT, KIND_PLURALS } from "./labels";
 
@@ -16,11 +17,26 @@ const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 const DEPARTMENT_LINKS = { hr: "/hr", administrative: "/administrative" } as const;
 const DEPARTMENT_ICONS = { hr: Users, administrative: Building2 } as const;
 
+// The dashboard as Excel: totals only, so viewers can export it too
+function downloadSummary(data: ComplianceSummary) {
+  return downloadReport("compliance summary", [
+    sheet("By type", data.byKind, [
+      { header: "Type", value: (k) => KIND_PLURALS[k.kind], width: 32 },
+      { header: "Group", value: (k) => DEPARTMENT_LABELS[KIND_DEPARTMENT[k.kind]], width: 18 },
+      { header: "Valid", value: (k) => k.valid },
+      { header: "Expiring soon", value: (k) => k.expiringSoon, width: 14 },
+      { header: "Expired", value: (k) => k.expired },
+      { header: "Total", value: (k) => k.valid + k.expiringSoon + k.expired },
+    ]),
+  ]);
+}
+
 export function OverviewPage() {
   const user = useSessionUser();
   const summary = useComplianceSummary();
-  const showProcurement = canAccess(user.role, "procurement");
-  const procurement = useProcurementSummary(showProcurement);
+  // Viewers get the totals; the named items and links need access to the records
+  const canOpen = can(user, "records.read");
+  const procurement = useProcurementSummary(true);
   const data = summary.data;
 
   const needsAttention = data
@@ -33,6 +49,11 @@ export function OverviewPage() {
       <PageHeader
         title="Overview"
         description={`Welcome back, ${user.name.split(" ")[0]}. Compliance and procurement at a glance.`}
+        actions={
+          data && can(user, "reports.export") ? (
+            <DownloadButton selectedCount={0} totalCount={data.byKind.length} onDownload={() => downloadSummary(data)} />
+          ) : undefined
+        }
       />
       <main className="flex-1 space-y-6 px-8 py-6">
         {summary.isError && <LoadError error={summary.error} />}
@@ -51,7 +72,7 @@ export function OverviewPage() {
               {data.counts.equipment !== undefined && (
                 <StatCard label="Equipment / Machine" value={data.counts.equipment} icon={Truck} />
               )}
-              {showProcurement && procurement.data && (
+              {procurement.data && (
                 <StatCard
                   label="Open procurement"
                   value={procurement.data.open}
@@ -84,12 +105,14 @@ export function OverviewPage() {
                           {plural(d.valid + d.expiringSoon + d.expired, "tracked record")}
                         </CardDescription>
                       </div>
-                      <Link
-                        to={DEPARTMENT_LINKS[d.department]}
-                        className="text-sm font-semibold text-primary hover:underline"
-                      >
-                        Open →
-                      </Link>
+                      {canOpen && (
+                        <Link
+                          to={DEPARTMENT_LINKS[d.department]}
+                          className="text-sm font-semibold text-primary hover:underline"
+                        >
+                          Open →
+                        </Link>
+                      )}
                     </CardHeader>
                     <CardContent className="space-y-4">
                       <ComplianceBar
@@ -121,32 +144,34 @@ export function OverviewPage() {
               })}
             </div>
 
-            <Card>
-              <CardHeader className="flex flex-row items-start justify-between space-y-0">
-                <div>
-                  <CardTitle>Needs attention</CardTitle>
-                  <CardDescription>The most urgent expired or expiring items.</CardDescription>
-                </div>
-                <div className="flex gap-4">
-                  {data.departments.map((d) => (
-                    <Link
-                      key={d.department}
-                      to={`${DEPARTMENT_LINKS[d.department]}/renewals`}
-                      className="text-sm font-semibold text-primary hover:underline"
-                    >
-                      {DEPARTMENT_LABELS[d.department]} renewals →
-                    </Link>
-                  ))}
-                </div>
-              </CardHeader>
-              <CardContent className="p-0">
-                <ComplianceItemsTable
-                  items={data.attention}
-                  showDepartment={data.departments.length > 1}
-                  emptyMessage="Everything is valid. Nothing expires in the next 30 days."
-                />
-              </CardContent>
-            </Card>
+            {canOpen && (
+              <Card>
+                <CardHeader className="flex flex-row items-start justify-between space-y-0">
+                  <div>
+                    <CardTitle>Needs attention</CardTitle>
+                    <CardDescription>The most urgent expired or expiring items.</CardDescription>
+                  </div>
+                  <div className="flex gap-4">
+                    {data.departments.map((d) => (
+                      <Link
+                        key={d.department}
+                        to={`${DEPARTMENT_LINKS[d.department]}/renewals`}
+                        className="text-sm font-semibold text-primary hover:underline"
+                      >
+                        {DEPARTMENT_LABELS[d.department]} renewals →
+                      </Link>
+                    ))}
+                  </div>
+                </CardHeader>
+                <CardContent className="p-0">
+                  <ComplianceItemsTable
+                    items={data.attention}
+                    showDepartment={data.departments.length > 1}
+                    emptyMessage="Everything is valid. Nothing expires in the next 30 days."
+                  />
+                </CardContent>
+              </Card>
+            )}
           </>
         )}
       </main>

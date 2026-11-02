@@ -1,57 +1,31 @@
-import { Link, Navigate } from "react-router";
+import { Navigate } from "react-router";
 import { useCurrentUser } from "./api";
 import { LoginForm } from "./components/LoginForm";
 
 const COPY = {
-  staff: {
-    panelClass: "bg-primary text-primary-foreground",
-    mutedClass: "text-primary-foreground/75",
-    footClass: "text-primary-foreground/60",
-    heading: "OTCBC transforms the Ordinary to Extra-Ordinary",
-    body: "OTCBC is a recognized and respected engineering and construction company within the building community and our clients. We are committed to safety, quality and excellence. We combine the strengths of our resources, capabilities, experiences and know-how to build all sizes and project complexities.",
-    footer: "Internal use only · Contact IT for access issues",
-    switchLink: { to: "/it/login", label: "IT administration sign-in →" },
-  },
-  it: {
-    panelClass: "bg-foreground text-background",
-    mutedClass: "text-background/70",
-    footClass: "text-background/50",
-    heading: "IT Administration",
-    body: "Provision staff accounts, manage access, and review sign-in and change activity for the OTCBC Certification Tracker.",
-    footer: "Authorised IT personnel only · All activity is logged",
-    switchLink: { to: "/login", label: "← Staff sign-in" },
-  },
+  panelClass: "bg-primary text-primary-foreground",
+  mutedClass: "text-primary-foreground/75",
+  footClass: "text-primary-foreground/60",
+  heading: "OTCBC transforms the Ordinary to Extra-Ordinary",
+  body: "OTCBC is a recognized and respected engineering and construction company within the building community and our clients. We are committed to safety, quality and excellence. We combine the strengths of our resources, capabilities, experiences and know-how to build all sizes and project complexities.",
+  footer: "Internal use only · Contact your administrator for access issues",
 } as const;
 
-// Login page for the main app or the IT portal
-export function LoginPage({ portal = "staff" }: { portal?: "staff" | "it" }) {
+export function LoginPage() {
   const { data: user, isPending } = useCurrentUser();
   if (isPending) return null;
-  if (user) return <Navigate to={user.role === "it" ? "/it" : "/"} replace />;
-  const copy = COPY[portal];
+  if (user) return <Navigate to="/" replace />;
 
   return (
-    <AuthLayout portal={portal}>
-      <LoginForm portal={portal} />
-      <Link
-        to={copy.switchLink.to}
-        className="block text-xs font-medium text-muted-foreground hover:text-foreground"
-      >
-        {copy.switchLink.label}
-      </Link>
+    <AuthLayout>
+      <LoginForm />
     </AuthLayout>
   );
 }
 
 // Brand panel + form panel, shared by sign-in, forgot / reset password and invites
-export function AuthLayout({
-  portal = "staff",
-  children,
-}: {
-  portal?: "staff" | "it";
-  children: React.ReactNode;
-}) {
-  const copy = COPY[portal];
+export function AuthLayout({ children }: { children: React.ReactNode }) {
+  const copy = COPY;
   return (
     <div className="grid min-h-screen grid-cols-1 lg:grid-cols-5">
       {/* Brand panel */}
@@ -76,11 +50,6 @@ export function AuthLayout({
         </div>
 
         <div className="relative max-w-sm">
-          {portal === "it" && (
-            <p className="mb-3 text-xs font-bold uppercase tracking-widest text-primary">
-              IT portal
-            </p>
-          )}
           <p className="font-display text-3xl font-bold leading-tight">{copy.heading}</p>
           <p className={`mt-4 text-sm leading-relaxed ${copy.mutedClass}`}>{copy.body}</p>
         </div>

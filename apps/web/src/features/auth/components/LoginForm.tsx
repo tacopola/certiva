@@ -8,9 +8,9 @@ import { errorMessage } from "@/lib/api";
 import { needsMfa, useAuthActions, type TwoFactorStep } from "../api";
 import { TwoFactorForm } from "./TwoFactorForm";
 
-export function LoginForm({ portal }: { portal: "staff" | "it" }) {
+export function LoginForm() {
   const navigate = useNavigate();
-  const { login, itLogin } = useAuthActions();
+  const { login } = useAuthActions();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
@@ -25,13 +25,13 @@ export function LoginForm({ portal }: { portal: "staff" | "it" }) {
     try {
       const email = String(form.get("email"));
       const password = String(form.get("password"));
-      const result = await (portal === "it" ? itLogin(email, password) : login(email, password));
+      const result = await login(email, password);
       if (needsMfa(result)) {
         setTwoFactor(result);
         setPending(false);
         return;
       }
-      navigate(portal === "it" ? "/it" : "/", { replace: true });
+      navigate("/", { replace: true });
     } catch (err) {
       setError(errorMessage(err));
       setPending(false);
@@ -39,19 +39,17 @@ export function LoginForm({ portal }: { portal: "staff" | "it" }) {
   }
 
   if (twoFactor) {
-    return <TwoFactorForm step={twoFactor} portal={portal} onRestart={() => setTwoFactor(null)} />;
+    return <TwoFactorForm step={twoFactor} onRestart={() => setTwoFactor(null)} />;
   }
 
   return (
     <form onSubmit={handleSubmit} className="w-full max-w-sm space-y-6">
       <div className="flex flex-col gap-1.5">
         <h1 className="font-display text-2xl font-bold tracking-tight text-foreground">
-          {portal === "it" ? "IT sign-in" : "Sign in"}
+          Sign in
         </h1>
         <p className="text-sm text-muted-foreground">
-          {portal === "it"
-            ? "For IT administrators managing user accounts."
-            : "Use your company email and password."}
+          Use your company email and password.
         </p>
       </div>
 

@@ -9,7 +9,6 @@ import {
   loginSchema,
   recoveryCodeSchema,
   setPasswordSchema,
-  type Portal,
 } from "./auth.schema";
 import * as authService from "./auth.service";
 
@@ -28,21 +27,13 @@ function parse<T>(schema: { safeParse(v: unknown): { success: true; data: T } | 
 const parseLogin = (body: unknown) =>
   parse(loginSchema, body, "Enter a valid email and password (min 8 characters).");
 
-// Password step for either sign-in page. Without MFA it signs in (returns the user);
-// with MFA it returns { step: "verify" | "setup" } and the code goes to /mfa/verify
-async function signIn(req: Request, res: Response, portal: Portal) {
-  const { token, ...result } = await authService.signIn(
-    parseLogin(req.body),
-    portal,
-    contextOf(req),
-    sessionToken(req)
-  );
+// Password step. Without MFA it signs in (returns the user); with MFA it
+// returns { step: "verify" | "setup" } and the code goes to /mfa/verify
+export async function login(req: Request, res: Response) {
+  const { token, ...result } = await authService.signIn(parseLogin(req.body), contextOf(req), sessionToken(req));
   setSession(res, token);
   res.json("user" in result ? result.user : result);
 }
-
-export const login = (req: Request, res: Response) => signIn(req, res, "staff");
-export const itLogin = (req: Request, res: Response) => signIn(req, res, "it");
 
 export async function verifyMfa(req: Request, res: Response) {
   const { code } = parse(codeSchema, req.body, "Enter the 6-digit code from your authenticator app.");

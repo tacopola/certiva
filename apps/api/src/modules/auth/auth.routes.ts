@@ -5,9 +5,8 @@ import * as authController from "./auth.controller";
 const router = Router();
 
 // Signing in
-router.post("/login", authController.login); // admin + HR (main app)
-router.post("/it-login", authController.itLogin); // IT portal
-router.post("/mfa/verify", authController.verifyMfa); // then the authenticator code…
+router.post("/login", authController.login); // the password…
+router.post("/mfa/verify", authController.verifyMfa); // …then the authenticator code…
 router.post("/mfa/recover", authController.recoverMfa); // …or a recovery code
 router.post("/logout", authController.logout);
 router.get("/me", authenticate, authController.me);

@@ -1,7 +1,8 @@
 import type { IncomingMessage, ServerResponse } from "node:http";
 import type { Express } from "express";
 import { connect, eq, platformDb } from "@certiva/db";
-import { tenants } from "@certiva/db/schema";
+import { systemRoleRows } from "@certiva/db/roles";
+import { roles, tenants } from "@certiva/db/schema";
 import { env } from "../src/config/env";
 
 export const hostOf = (subdomain: string) => `${subdomain}.${env.BASE_DOMAIN}`;
@@ -20,7 +21,8 @@ export async function tenantBySubdomain(subdomain: string) {
   return tenant;
 }
 
-// Creates a tenant if missing. Needs the owner connection: the app role can't write tenants
+// Creates a tenant (with its system roles) if missing. Needs the owner connection:
+// the app role can't write tenants
 export async function ensureTenant(
   subdomain: string,
   name: string,
@@ -31,8 +33,36 @@ export async function ensureTenant(
   const { db, pool } = connect(url);
   try {
     await db.insert(tenants).values({ name, subdomain, status }).onConflictDoNothing();
+    const tenant = await tenantBySubdomain(subdomain);
+    await db.insert(roles).values(systemRoleRows(tenant.id)).onConflictDoNothing();
   } finally {
     await pool.end();
   }
   return tenantBySubdomain(subdomain);
+}
+
+interface Layer {
+  handle: ((...args: never[]) => unknown) & { permission?: string; stack?: Layer[] };
+  route?: { path: string; methods: Record<string, boolean>; stack: Layer[] };
+}
+
+// Every route in MODULES with the permission its middleware declares (undefined = none)
+export function routeTable(modules: [string, { stack: unknown[] }][]) {
+  const routes: { method: string; path: string; permission?: string }[] = [];
+  for (const [mount, router] of modules) {
+    // router.use(...) middleware applies to the routes after it
+    const before: Layer["handle"][] = [];
+    for (const layer of router.stack as Layer[]) {
+      if (!layer.route) {
+        before.push(layer.handle);
+        continue;
+      }
+      const handlers = [...before, ...layer.route.stack.map((l) => l.handle)];
+      const permission = handlers.find((h) => h.permission)?.permission;
+      for (const method of Object.keys(layer.route.methods)) {
+        routes.push({ method, path: `/api${mount}${layer.route.path === "/" ? "" : layer.route.path}`, permission });
+      }
+    }
+  }
+  return routes;
 }

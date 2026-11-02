@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Separator } from "@/components/ui/separator";
 import { ErrorBoundary } from "@/components/shared/ErrorBoundary";
 import { useAuthActions, type CurrentUser } from "@/features/auth/api";
+import { ROLE_LABELS } from "@/features/users/api";
 
 export interface NavItem {
   to: string;
@@ -24,26 +25,14 @@ function initials(name: string) {
     .toUpperCase();
 }
 
-const roleLabels: Record<CurrentUser["role"], string> = {
-  admin: "Admin",
-  hr: "HR",
-  it: "IT",
-};
-
-// Sidebar + page frame, used by the main app and the IT portal
+// Sidebar + page frame
 export function AppShell({
   user,
   nav,
-  portalLabel,
-  loginPath,
   children,
 }: {
   user: CurrentUser;
   nav: NavItem[];
-  // Small text under the logo, e.g. "IT portal"
-  portalLabel?: string;
-  // Where to go after logging out
-  loginPath: string;
   children: React.ReactNode;
 }) {
   const navigate = useNavigate();
@@ -53,7 +42,7 @@ export function AppShell({
   async function handleLogout(e: React.FormEvent) {
     e.preventDefault();
     await logout();
-    navigate(loginPath, { replace: true });
+    navigate("/login", { replace: true });
   }
 
   const navItemClass = ({ isActive }: { isActive: boolean }) =>
@@ -74,11 +63,6 @@ export function AppShell({
             height={38}
             className="h-9 w-auto"
           />
-          {portalLabel && (
-            <p className="mt-2 text-[11px] font-bold uppercase tracking-wider text-primary">
-              {portalLabel}
-            </p>
-          )}
         </div>
 
         <Separator className="bg-sidebar-border" />
@@ -103,7 +87,7 @@ export function AppShell({
           <div className="min-w-0 flex-1">
             <p className="truncate text-sm font-semibold text-foreground">{user.name}</p>
             <p className="truncate text-[11px] uppercase tracking-wide text-sidebar-foreground/50">
-              {roleLabels[user.role]}
+              {ROLE_LABELS[user.role]}
             </p>
           </div>
           <Button
@@ -113,7 +97,7 @@ export function AppShell({
             className="h-8 w-8 shrink-0 text-sidebar-foreground/60 hover:bg-sidebar-accent hover:text-accent-foreground"
             title="Account security"
           >
-            <Link to={user.role === "it" ? "/it/account" : "/account"} aria-label="Account security">
+            <Link to="/account" aria-label="Account security">
               <ShieldCheck className="h-4 w-4" />
             </Link>
           </Button>

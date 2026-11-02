@@ -43,6 +43,7 @@ describe.skipIf(!enabled)("tenant isolation", async () => {
     certId: number;
     equipmentId: number;
     procurementId: number;
+    teamId: number;
   }
 
   const as = <T>(side: { tenant: Tenant }, fn: () => Promise<T>) => withTenant(side.tenant.id, fn);
@@ -55,13 +56,21 @@ describe.skipIf(!enabled)("tenant isolation", async () => {
     const hrEmail = `hr-${marker}@test.local`;
     const passwordHash = await hashPassword(password);
     const userIds = await withTenant(tenant.id, async () => {
+      // HR gets the employee reminders where the tenant has that team
+      const hrTeam = (await db.select().from(schema.teams)).filter((t) => t.name === "HR").map((t) => t.id);
       const ids: number[] = [];
-      for (const [email, role] of [
-        [sharedEmail, "admin"],
-        [hrEmail, "hr"],
-        [itEmail, "it"],
+      for (const [email, role, teamIds] of [
+        [sharedEmail, "user", []],
+        [hrEmail, "user", hrTeam],
+        [itEmail, "tenant_admin", []],
       ] as const) {
-        const u = await userRepository.create({ name: `User ${marker}`, email, role, passwordHash });
+        const u = await userRepository.create({
+          name: `User ${marker}`,
+          email,
+          role,
+          teamIds: [...teamIds],
+          passwordHash,
+        });
         ids.push(u.id);
       }
       return ids;
@@ -72,12 +81,12 @@ describe.skipIf(!enabled)("tenant isolation", async () => {
     const adminCookie = String(login.headers["set-cookie"]).split(";")[0];
 
     const it = request.agent(app);
-    const step = await it.post("/api/auth/it-login").send({ email: itEmail, password }).expect(200);
+    const step = await it.post("/api/auth/login").send({ email: itEmail, password }).expect(200);
     const code = new TOTP({ secret: Secret.fromBase32(step.body.secret) }).generate();
     await it.post("/api/auth/mfa/verify").send({ code }).expect(200);
 
     const certTypeId = (
-      await admin
+      await it
         .post("/api/certification-types")
         .send({ name: `Type ${marker}`, validityMonths: 1 })
         .expect(201)
@@ -111,6 +120,7 @@ describe.skipIf(!enabled)("tenant isolation", async () => {
         .field("nextInspectionDate", "2030-01-01")
         .expect(201)
     ).body.id;
+    const teamId = (await it.post("/api/teams").send({ name: `Team ${marker}` }).expect(201)).body.id;
     const procurementId = (
       await admin
         .post("/api/procurement")
@@ -140,6 +150,7 @@ describe.skipIf(!enabled)("tenant isolation", async () => {
       certId,
       equipmentId,
       procurementId,
+      teamId,
     };
   }
 
@@ -162,6 +173,7 @@ describe.skipIf(!enabled)("tenant isolation", async () => {
         await db.delete(schema.projects).where(inArray(schema.projects.id, [side.projectId]));
         await db.delete(schema.certifications).where(inArray(schema.certifications.id, [side.certTypeId]));
         await db.delete(schema.users).where(inArray(schema.users.id, side.userIds));
+        await db.delete(schema.teams).where(inArray(schema.teams.id, [side.teamId]));
       });
     }
     await pool.end();
@@ -204,6 +216,7 @@ describe.skipIf(!enabled)("tenant isolation", async () => {
     }
   });
 
+  // As a tenant admin, who holds every permission: confined to their own tenant
   it("the other tenant's ids are not found, for reads and writes", async () => {
     const checks: [string, string][] = [
       ["get", `/api/employees/${b.employeeId}`],
@@ -219,9 +232,11 @@ describe.skipIf(!enabled)("tenant isolation", async () => {
       ["delete", `/api/equipment/${b.equipmentId}`],
       ["patch", `/api/procurement/${b.procurementId}`],
       ["delete", `/api/procurement/${b.procurementId}`],
+      ["patch", `/api/teams/${b.teamId}`],
+      ["delete", `/api/teams/${b.teamId}`],
     ];
     for (const [method, path] of checks) {
-      const req = a.admin[method as "get" | "patch" | "delete"](path);
+      const req = a.it[method as "get" | "patch" | "delete"](path);
       const res = method === "patch" ? await req.send({ name: "hijacked" }) : await req;
       expect(res.status, `${method} ${path}`).toBe(404);
     }
@@ -231,6 +246,9 @@ describe.skipIf(!enabled)("tenant isolation", async () => {
         : await a.it.patch(path).send({ name: "hijacked" });
       expect(res.status, path).toBe(404);
     }
+    // Another tenant's team can't be joined or get reminders
+    await a.it.patch(`/api/users/${a.userIds[0]}`).send({ teamIds: [b.teamId] }).expect(400);
+    await a.it.patch("/api/settings").send({ employeeTeamId: b.teamId }).expect(400);
 
     // Tenant B's data is untouched
     expect((await b.admin.get(`/api/employees/${b.employeeId}`).expect(200)).body.name).toBe(
@@ -283,9 +301,9 @@ describe.skipIf(!enabled)("tenant isolation", async () => {
     await request(b.app).get("/api/auth/me").set("Cookie", a.adminCookie).expect(401);
     await request(a.app).get("/api/auth/me").set("Cookie", a.adminCookie).expect(200);
 
-    // The half-finished IT sign-in (password done, code pending) is tenant-bound too
+    // The half-finished admin sign-in (password done, code pending) is tenant-bound too
     const step = await request(a.app)
-      .post("/api/auth/it-login")
+      .post("/api/auth/login")
       .send({ email: a.itEmail, password })
       .expect(200);
     const twoFactorCookie = String(step.headers["set-cookie"]).split(";")[0];
@@ -298,7 +316,7 @@ describe.skipIf(!enabled)("tenant isolation", async () => {
 
   it("credentials only work on their own tenant", async () => {
     const res = await request(b.app)
-      .post("/api/auth/it-login")
+      .post("/api/auth/login")
       .send({ email: a.itEmail, password });
     expect(res.status).toBe(401);
     expect(res.body.error).toBe("Invalid email or password");
@@ -312,7 +330,7 @@ describe.skipIf(!enabled)("tenant isolation", async () => {
     // database, not the service, so the request's transaction aborts: still a clean 409
     const dup = await a.it
       .post("/api/users")
-      .send({ name: "Dup", email: sharedEmail.toUpperCase(), role: "hr" });
+      .send({ name: "Dup", email: sharedEmail.toUpperCase(), role: "user" });
     expect(dup.status).toBe(409);
     await a.it.get("/api/users").expect(200);
   });

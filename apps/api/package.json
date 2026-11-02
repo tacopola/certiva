@@ -9,13 +9,13 @@
     "typecheck": "tsc -p .",
     "lint": "eslint .",
     "test": "vitest run",
-    "create-admin": "tsx scripts/create-user.ts admin",
     "check-expiry": "tsx scripts/check-expiry.ts",
-    "create-it": "tsx scripts/create-user.ts it",
-    "reset-2fa": "tsx scripts/reset-2fa.ts"
+    "reset-2fa": "tsx scripts/reset-2fa.ts",
+    "create-user": "tsx scripts/create-user.ts"
   },
   "dependencies": {
     "@certiva/db": "workspace:*",
+    "@certiva/shared": "workspace:*",
     "@node-rs/argon2": "^2.2.2",
     "bcryptjs": "^3.0.3",
     "cookie-parser": "^1.4.7",

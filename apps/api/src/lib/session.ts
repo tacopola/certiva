@@ -1,19 +1,19 @@
 import crypto from "node:crypto";
 import type { CookieOptions } from "express";
+import type { Permission, RoleKey } from "@certiva/shared";
 import { env } from "../config/env";
-
-export type Role = "admin" | "hr" | "it";
-
-export const STAFF_ROLES: Role[] = ["admin", "hr"];
 
 export interface SessionUser {
   id: number;
   email: string;
-  role: Role;
+  role: RoleKey;
+  permissions: readonly Permission[];
 }
 
 // Who did an action (for the audit log)
-export interface Actor extends SessionUser {
+export interface Actor {
+  id: number;
+  email: string;
   ip?: string;
 }
 

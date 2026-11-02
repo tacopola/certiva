@@ -1,4 +1,4 @@
-import express from "express";
+import express, { type Router } from "express";
 import cookieParser from "cookie-parser";
 import { authenticate } from "./middleware/auth.middleware";
 import { errorHandler, notFoundHandler } from "./middleware/error.middleware";
@@ -17,6 +17,24 @@ import complianceRoutes from "./modules/compliance/compliance.routes";
 import notificationRoutes from "./modules/notifications/notification.routes";
 import auditRoutes from "./modules/audit/audit.routes";
 import settingsRoutes from "./modules/settings/settings.routes";
+import teamRoutes from "./modules/teams/team.routes";
+
+// Signed-in modules. Every route in them declares a permission (tests/routes.test.ts)
+export const MODULES: [string, Router][] = [
+  ["/users", userRoutes],
+  ["/teams", teamRoutes],
+  ["/employees", employeeRoutes],
+  ["/certification-types", certificationTypeRoutes],
+  ["/employee-certificates", employeeCertificateRoutes],
+  ["/company-certificates", companyCertificateRoutes],
+  ["/projects", projectRoutes],
+  ["/equipment", equipmentRoutes],
+  ["/procurement", procurementRoutes],
+  ["/compliance", complianceRoutes],
+  ["/notifications", notificationRoutes],
+  ["/audit-logs", auditRoutes],
+  ["/settings", settingsRoutes],
+];
 
 export function createApp() {
   const app = express();
@@ -39,20 +57,9 @@ export function createApp() {
   // Everything below runs as the host's tenant, in one RLS-scoped transaction
   api.use(sameOriginOnly, resolveTenant, tenantTransaction);
   api.use("/auth", authRoutes);
-  // Everything below needs a logged-in user
+  // Everything below needs a logged-in user, and each route its permission
   api.use(authenticate);
-  api.use("/users", userRoutes);
-  api.use("/employees", employeeRoutes);
-  api.use("/certification-types", certificationTypeRoutes);
-  api.use("/employee-certificates", employeeCertificateRoutes);
-  api.use("/company-certificates", companyCertificateRoutes);
-  api.use("/projects", projectRoutes);
-  api.use("/equipment", equipmentRoutes);
-  api.use("/procurement", procurementRoutes);
-  api.use("/compliance", complianceRoutes);
-  api.use("/notifications", notificationRoutes);
-  api.use("/audit-logs", auditRoutes);
-  api.use("/settings", settingsRoutes);
+  for (const [path, router] of MODULES) api.use(path, router);
 
   // The frontend is served by nginx, not here
   app.use("/api", api);

@@ -4,46 +4,38 @@ import {
   Building2,
   CalendarDays,
   LayoutDashboard,
+  ScrollText,
+  Settings,
   ShoppingCart,
+  UserCog,
   Users,
 } from "lucide-react";
-import { useCurrentUser } from "@/features/auth/api";
-import { canAccess, type Department } from "@/lib/departments";
+import type { Permission } from "@certiva/shared";
+import { can, useCurrentUser } from "@/features/auth/api";
 import { AppShell, type NavItem } from "./AppShell";
 
-const OVERVIEW: NavItem = { to: "/", label: "Overview", icon: LayoutDashboard, end: true };
-const CALENDAR: NavItem = { to: "/calendar", label: "Calendar", icon: CalendarDays };
-const DEPARTMENTS: { department: Department; item: NavItem }[] = [
-  { department: "hr", item: { to: "/hr", label: "Human Resource", icon: Users } },
-  {
-    department: "administrative",
-    item: { to: "/administrative", label: "Administrative", icon: Building2 },
-  },
-  {
-    department: "procurement",
-    item: { to: "/procurement", label: "Procurement", icon: ShoppingCart },
-  },
+// Each item shows only with its permission (cosmetic: the API checks)
+const NAV: (NavItem & { permission: Permission })[] = [
+  { to: "/", label: "Overview", icon: LayoutDashboard, end: true, permission: "dashboard.read" },
+  { to: "/calendar", label: "Calendar", icon: CalendarDays, permission: "records.read" },
+  { to: "/hr", label: "Human Resource", icon: Users, permission: "employees.read" },
+  { to: "/administrative", label: "Administrative", icon: Building2, permission: "records.read" },
+  { to: "/procurement", label: "Procurement", icon: ShoppingCart, permission: "procurement.read" },
+  { to: "/reminders", label: "Reminder log", icon: BellRing, permission: "records.read" },
+  { to: "/settings", label: "Users & settings", icon: Settings, end: true, permission: "settings.manage" },
+  { to: "/settings/users", label: "User accounts", icon: UserCog, permission: "users.manage" },
+  { to: "/settings/audit-log", label: "Audit log", icon: ScrollText, permission: "audit.read" },
 ];
-const REMINDERS: NavItem = { to: "/reminders", label: "Reminder log", icon: BellRing };
 
-// Main app layout (admin, hr). Sends others to their login page
+// The app for every role. Sends signed-out visitors to the login page
 export function AppLayout() {
   const { data: user, isPending } = useCurrentUser();
 
   if (isPending) return null;
   if (!user) return <Navigate to="/login" replace />;
-  if (user.role === "it") return <Navigate to="/it" replace />;
-
-  // Which departments show depends on lib/departments.ts
-  const nav = [
-    OVERVIEW,
-    CALENDAR,
-    ...DEPARTMENTS.filter((d) => canAccess(user.role, d.department)).map((d) => d.item),
-    REMINDERS,
-  ];
 
   return (
-    <AppShell user={user} nav={nav} loginPath="/login">
+    <AppShell user={user} nav={NAV.filter((item) => can(user, item.permission))}>
       <Outlet />
     </AppShell>
   );

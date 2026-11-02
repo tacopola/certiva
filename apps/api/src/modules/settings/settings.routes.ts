@@ -1,10 +1,9 @@
 import { Router } from "express";
-import { requireRole } from "../../middleware/auth.middleware";
+import { requirePermission } from "../../middleware/auth.middleware";
 import * as settingsController from "./settings.controller";
 
-// Tenant settings: IT only
 const router = Router();
-router.use(requireRole("it"));
+router.use(requirePermission("settings.manage"));
 
 router.get("/", settingsController.get);
 router.patch("/", settingsController.update);

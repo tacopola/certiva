@@ -1,7 +1,8 @@
 import "dotenv/config";
 import { count, eq } from "drizzle-orm";
 import { connect } from "../src/client";
-import { certifications, tenants } from "../src/schema";
+import { systemRoleRows } from "../src/roles";
+import { certifications, roles, tenants } from "../src/schema";
 
 // Local development data. Runs as the migration role, which bypasses RLS,
 // so every insert sets tenant_id itself
@@ -26,6 +27,7 @@ async function main() {
 
   for (const [subdomain, types] of Object.entries(SAMPLE_TYPES)) {
     const [tenant] = await db.select().from(tenants).where(eq(tenants.subdomain, subdomain));
+    await db.insert(roles).values(systemRoleRows(tenant.id)).onConflictDoNothing();
     const [{ n }] = await db
       .select({ n: count() })
       .from(certifications)
@@ -36,8 +38,8 @@ async function main() {
   }
 
   console.log(
-    "Seeded tenants pilot and demo with sample certification types.\n" +
-      "Create a first account with: pnpm --filter @certiva/api create-it -- <tenant> \"Full Name\" email password"
+    "Seeded tenants pilot and demo with system roles and sample certification types.\n" +
+      "Create a first account with: pnpm --filter @certiva/api create-user -- tenant_admin <tenant> \"Full Name\" email password"
   );
   await pool.end();
 }

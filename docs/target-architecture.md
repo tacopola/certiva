@@ -212,12 +212,13 @@ Same mechanisms on `admin.<domain>`: Argon2id, mandatory TOTP and the same locko
 - start time-limited, logged support access (§7.3)
 
 ### 6.2 Tenant level
-Permissions are strings checked by the API in `requirePermission(...)`, always scoped to the request's tenant. Roles are rows in `roles` (per tenant, `permissions text[]`). The three system roles are seeded for each tenant and cannot be edited. Custom roles come later.
+Permissions are strings checked by the API in `requirePermission(...)`, always scoped to the request's tenant. Roles are rows in `roles` (per tenant). The three system roles are seeded for each tenant and cannot be edited; their permissions are defined in `packages/shared`, so new permissions reach every tenant without a data migration. Custom roles come later and add `roles.permissions text[]`.
 
 | Permission | Tenant admin | User | Viewer |
 |---|:-:|:-:|:-:|
 | `dashboard.read`, `reports.read`, `reports.export` | ✓ | ✓ | ✓ |
 | `employees.read`, `records.read`, `documents.read` | ✓ | ✓ | |
+| `employees.read_sensitive` (full NRIC/FIN, audited) | ✓ | ✓ | |
 | `employees.write` | ✓ | ✓ | |
 | `records.write`, `documents.write` | ✓ | ✓ | |
 | `records.approve` | ✓ | ✓ | |
@@ -242,9 +243,9 @@ Rules:
 ### 6.3 Teams (notification routing, not access)
 Teams are tenant-defined groups of users, such as "HR" and "Administrative" for the pilot. **They grant no permissions**; roles do that. Teams only decide **who is notified**:
 - Each compliance type has a `responsible_team_id`.
-- Built-in employee items (work pass, passport) use a tenant setting for their team.
+- Built-in employee items (work pass, passport) use a tenant setting for their team (`tenant_settings.employee_team_id`; until Phase 7 it also covers employee certificates, and `company_team_id` covers company certificates and equipment).
 - The procurement module uses a tenant setting for its team.
-- If no team is set, reminders go to all active tenant admins and users.
+- If no team is set, reminders go to all active tenant admins and users. Viewers never get record reminders, even in a team.
 
 The pilot's mapping: HR is notified about employee certificates, work passes and passports. Administrative is notified about company certificates, asset inspections and procurement (confirmed).
 
@@ -350,8 +351,8 @@ All tables have `created_at` and, where they can change, `updated_at`. Tenant ta
 | `tenant_settings` | `tenant_id` PK, see §8 |
 | `platform_admins` (platform) | `id`, `email` (unique), `name`, `password_hash`, `mfa_secret_enc`, `mfa_last_step`, `status`, lockout fields |
 | `users` | `id`, `email` (unique per tenant), `name`, `password_hash` (NULL until invite accepted), `status` (`invited`/`active`/`suspended`), MFA fields, lockout fields, `last_login_at`, `deleted_at` |
-| `roles` | `id`, `key`, `name`, `permissions text[]`, `is_system` |
-| `user_roles` | `user_id`, `role_id` |
+| `roles` | `id`, `key`, `name`, `is_system` (`permissions text[]` with custom roles) |
+| `user_roles` | `user_id`, `role_id` (one role per user until custom roles) |
 | `units` | `id`, `name`, `code` (unique per tenant, optional), `is_active`, `deleted_at` |
 | `teams` | `id`, `name` |
 | `team_members` | `team_id`, `user_id` |

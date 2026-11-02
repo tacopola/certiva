@@ -119,7 +119,7 @@ export function ProjectsTable({
           selectedCount={selection.selectedCount(projects, keyOf)}
           totalCount={projects.length}
           onDownload={() =>
-            downloadProjectReport(selection.rowsToExport(projects, projects, keyOf), user.role)
+            downloadProjectReport(selection.rowsToExport(projects, projects, keyOf), user)
           }
         />
       </CardHeader>

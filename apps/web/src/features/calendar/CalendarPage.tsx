@@ -13,7 +13,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { useSessionUser } from "@/features/auth/api";
+import { can, useSessionUser } from "@/features/auth/api";
 import { useComplianceItems, type ComplianceItem } from "@/features/compliance/api";
 import { KIND_LABELS, pageFor } from "@/features/compliance/labels";
 import {
@@ -21,7 +21,6 @@ import {
   useAllProcurementItems,
   type ProcurementItem,
 } from "@/features/procurement/api";
-import { canAccess } from "@/lib/departments";
 
 interface CalendarEvent {
   key: string;
@@ -86,7 +85,7 @@ function fromProcurement(i: ProcurementItem): CalendarEvent {
 // Month view of all expiry, inspection and needed-by dates
 export function CalendarPage() {
   const user = useSessionUser();
-  const withProcurement = canAccess(user.role, "procurement");
+  const withProcurement = can(user, "procurement.read");
   const compliance = useComplianceItems();
   const procurement = useAllProcurementItems(withProcurement);
   const [month, setMonth] = useState(() => {

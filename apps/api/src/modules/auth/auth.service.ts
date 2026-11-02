@@ -1,4 +1,5 @@
 import crypto from "node:crypto";
+import { SYSTEM_ROLES, type RoleKey } from "@certiva/shared";
 import { BadRequestError, ConflictError, ForbiddenError, UnauthorizedError } from "../../lib/errors";
 import { checkPassword, hashPassword } from "../../lib/passwords";
 import {
@@ -7,7 +8,6 @@ import {
   IDLE_TIMEOUT_MS,
   MFA_PENDING_MS,
   newToken,
-  STAFF_ROLES,
   type SessionUser,
 } from "../../lib/session";
 import { tenantUrl } from "../../lib/tenant-host";
@@ -18,7 +18,7 @@ import * as settingsRepository from "../settings/settings.repository";
 import type { Tenant } from "../tenants/tenant.repository";
 import * as userRepository from "../users/user.repository";
 import * as authRepository from "./auth.repository";
-import type { LoginInput, Portal } from "./auth.schema";
+import type { LoginInput } from "./auth.schema";
 
 export interface RequestContext {
   tenant: Tenant;
@@ -46,27 +46,24 @@ const INVALID_LOGIN = "Invalid email or password";
 const SIGN_IN_EXPIRED = "Your sign-in expired. Enter your password again.";
 const INVALID_CODE = "That code is not valid. Check your authenticator app.";
 const UNREADABLE_2FA =
-  "Your two-factor setup can no longer be read. Ask another IT account to reset your 2FA, or run: pnpm --filter @certiva/api reset-2fa -- <tenant> your-email";
+  "Your two-factor setup can no longer be read. Ask a tenant admin to reset your 2FA, or run: pnpm --filter @certiva/api reset-2fa -- <tenant> your-email";
 
-export const publicUser = (u: { id: number; name: string; email: string; role: SessionUser["role"] }) => ({
+// The web app hides what you can't do with permissions (cosmetic; the API checks)
+export const publicUser = (u: { id: number; name: string; email: string; role: RoleKey }) => ({
   id: u.id,
   name: u.name,
   email: u.email,
   role: u.role,
+  permissions: SYSTEM_ROLES[u.role].permissions,
 });
 
-const actorOf = (user: UserRow, ctx: RequestContext) => ({
-  id: user.id,
-  email: user.email,
-  role: user.role,
-  ip: ctx.ip,
-});
+const actorOf = (user: UserRow, ctx: RequestContext) => ({ id: user.id, email: user.email, ip: ctx.ip });
 
 const link = (ctx: RequestContext, path: string) => `${tenantUrl(ctx.tenant.subdomain)}${path}`;
 
-// IT accounts always need MFA; admin and HR when the tenant requires it
-async function mfaRequired(user: { role: SessionUser["role"] }) {
-  return user.role === "it" || (await settingsRepository.get()).mfaPolicy === "required";
+// Tenant admins always need MFA; users and viewers when the tenant requires it
+async function mfaRequired(user: { role: RoleKey }) {
+  return user.role === "tenant_admin" || (await settingsRepository.get()).mfaPolicy === "required";
 }
 
 function readSecret(user: UserRow, ctx: RequestContext): string | null {
@@ -96,8 +93,8 @@ async function recordFailure(user: UserRow, ctx: RequestContext) {
 
 const isLocked = (user: UserRow) => Boolean(user.lockedUntil && user.lockedUntil > new Date());
 
-// Step 1 for both sign-in pages: the password, the account, the lock and the portal
-async function verifyPassword({ email, password }: LoginInput, portal: Portal, ctx: RequestContext) {
+// Step 1: the password, the account and the lock
+async function verifyPassword({ email, password }: LoginInput, ctx: RequestContext) {
   const user = await userRepository.findByEmailWithPassword(email);
   // A locked account gets the same answer as a wrong password (and takes as long)
   const locked = user ? isLocked(user) : false;
@@ -110,7 +107,7 @@ async function verifyPassword({ email, password }: LoginInput, portal: Portal, c
         action: locked ? "auth.login_locked" : "auth.login_failed",
         entityType: user ? "user" : undefined,
         entityId: user?.id,
-        summary: `${locked ? "Locked-out" : "Failed"} ${portal} sign-in for ${email}`,
+        summary: `${locked ? "Locked-out" : "Failed"} sign-in for ${email}`,
       },
       email
     );
@@ -123,13 +120,7 @@ async function verifyPassword({ email, password }: LoginInput, portal: Portal, c
       entityId: user.id,
       summary: `Blocked sign-in for deactivated account ${email}`,
     });
-    throw new ForbiddenError("This account has been deactivated. Contact IT.");
-  }
-  if (portal === "it" && user.role !== "it") {
-    throw new ForbiddenError("This sign-in page is for IT accounts only.");
-  }
-  if (portal === "staff" && !STAFF_ROLES.includes(user.role)) {
-    throw new ForbiddenError("IT accounts sign in at /it/login.");
+    throw new ForbiddenError("This account has been deactivated. Contact your administrator.");
   }
   // Accounts from the pilot app still have bcrypt hashes: replace on first sign-in
   if (needsRehash) await userRepository.update(user.id, { passwordHash: await hashPassword(password) });
@@ -153,7 +144,7 @@ async function completeSignIn(user: UserRow, ctx: RequestContext) {
     action: "auth.login",
     entityType: "user",
     entityId: user.id,
-    summary: `${user.email} signed in to the ${user.role === "it" ? "IT portal" : "app"}`,
+    summary: `${user.email} signed in`,
   });
   return { token, user: publicUser(user) };
 }
@@ -166,12 +157,11 @@ export type SignInResult =
 // Password step. With MFA, the returned token is a pending session that can only finish sign-in
 export async function signIn(
   input: LoginInput,
-  portal: Portal,
   ctx: RequestContext,
   currentToken?: string
 ): Promise<SignInResult> {
   if (currentToken) await authRepository.deleteSession(hashToken(currentToken));
-  const user = await verifyPassword(input, portal, ctx);
+  const user = await verifyPassword(input, ctx);
   if (!user.totpEnabled && !(await mfaRequired(user))) return completeSignIn(user, ctx);
 
   let secret = readSecret(user, ctx);
@@ -315,7 +305,7 @@ export async function sessionUser(token: string | undefined): Promise<SessionUse
   if (now - session.lastSeenAt.getTime() > TOUCH_EVERY_MS) {
     await authRepository.touchSession(idHash, new Date(now));
   }
-  return { id: user.id, email: user.email, role: user.role };
+  return { id: user.id, email: user.email, role: user.role, permissions: SYSTEM_ROLES[user.role].permissions };
 }
 
 export async function signOut(token: string | undefined, ctx: RequestContext) {

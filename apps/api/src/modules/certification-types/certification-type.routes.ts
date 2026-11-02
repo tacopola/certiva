@@ -1,14 +1,13 @@
 import { Router } from "express";
-import { requireDepartment, requireRole } from "../../middleware/auth.middleware";
-import { STAFF_ROLES } from "../../lib/session";
+import { requirePermission } from "../../middleware/auth.middleware";
 import * as certificationTypeController from "./certification-type.controller";
 
-// Admin dept edits these, all staff can read them
+// Tenant admins manage the catalog; anyone who works with records can read it
 const router = Router();
 
-router.get("/", requireRole(...STAFF_ROLES), certificationTypeController.list);
-router.post("/", requireDepartment("administrative"), certificationTypeController.create);
-router.patch("/:id", requireDepartment("administrative"), certificationTypeController.update);
-router.delete("/:id", requireDepartment("administrative"), certificationTypeController.remove);
+router.get("/", requirePermission("records.read"), certificationTypeController.list);
+router.post("/", requirePermission("compliance_types.manage"), certificationTypeController.create);
+router.patch("/:id", requirePermission("compliance_types.manage"), certificationTypeController.update);
+router.delete("/:id", requirePermission("compliance_types.manage"), certificationTypeController.remove);
 
 export default router;
